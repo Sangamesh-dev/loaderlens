@@ -2,12 +2,17 @@
 
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
 TORCH_ZIP_MAGIC = b"PK\x03\x04"
-_DATA_PKL = re.compile(r"^[^/]+/data\.pkl$")
+# IGNORECASE: case-colliding records count as ambiguous rather than letting us pick one.
+_DATA_PKL = re.compile(r"^[^/]+/data\.pkl$", re.IGNORECASE)
 _CONSTANTS_PKL = re.compile(r"^[^/]+/constants\.pkl$")
+MAX_MEMBER_BYTES = 512 * 2**20
+# Everything zipfile raises on hostile member data (encrypted, bad codec, corrupt stream).
+_ZIP_ERRORS = (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError, OSError)
 
 
 class ContainerError(Exception):
@@ -33,7 +38,7 @@ def is_torch_zip(head: bytes) -> bool:
     return head[:4] == TORCH_ZIP_MAGIC
 
 
-def open_torch_zip(path: Path) -> TorchZip:
+def open_torch_zip(path: Path, *, max_member_bytes: int = MAX_MEMBER_BYTES) -> TorchZip:
     with path.open("rb") as f:
         if not is_torch_zip(f.read(4)):
             raise ContainerError(f"{path}: not a torch zip (first 4 bytes != PK\\x03\\x04)")
@@ -48,8 +53,11 @@ def open_torch_zip(path: Path) -> TorchZip:
             if len(data_pkl) > 1:
                 raise ContainerError(f"{path}: ambiguous, several data.pkl records: {data_pkl}")
             member = data_pkl[0]
+            size = z.getinfo(member).file_size  # zipfile stops at this size and CRC-checks it
+            if size > max_member_bytes:
+                raise ContainerError(f"{path}: {member} too large ({size} > {max_member_bytes})")
             data = z.read(member)
-    except zipfile.BadZipFile as e:
+    except _ZIP_ERRORS as e:
         raise ContainerError(f"{path}: unreadable zip: {e}") from e
     return TorchZip(
         stream=PickleStream(source=str(path), member=member, data=data),
