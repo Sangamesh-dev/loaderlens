@@ -5,5 +5,6 @@ It aims to model how real loaders (torch.load, numpy.load, joblib.load, pandas.r
 Each resolved callable is classified as a direct sink, known gadget, allowlisted constructor or unknown, rather than matched against a denylist.
 It never executes the file, makes no network calls, and needs no LLM to give a verdict.
 See [docs/SCOPE.md](docs/SCOPE.md) for what is in and out of scope, and [docs/COMPETITORS.md](docs/COMPETITORS.md) for how it relates to existing tools.
+The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), with decisions recorded in [docs/adr/](docs/adr/).
 
 Licensed under Apache-2.0.
