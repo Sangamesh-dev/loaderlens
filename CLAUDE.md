@@ -69,3 +69,5 @@ python -m venv .venv
 - `docs/COMPETITORS.md`: prior tools and positioning
 - `docs/SCOPE.md`: MVP vertical slice and non-goals
 - `docs/PLAN.md`: ordered build plan
+- `docs/ARCHITECTURE.md`: system architecture (components, pipeline, data model, trust boundaries), BUILT vs PLANNED
+- `docs/adr/`: architecture decision records 0001–0006
