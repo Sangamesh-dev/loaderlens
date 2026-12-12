@@ -53,7 +53,7 @@ def open_torch_zip(path: Path) -> TorchZip:
         raise ContainerError(f"{path}: unreadable zip: {e}") from e
     return TorchZip(
         stream=PickleStream(source=str(path), member=member, data=data),
-        # matrix: T2 _is_torchscript_zip ("constants.pkl" record) -> torch.jit.load / T1 RuntimeError
+        # matrix: T2 _is_torchscript_zip ("constants.pkl") -> torch.jit.load; T1 RuntimeError
         is_torchscript=any(_CONSTANTS_PKL.match(r) for r in records),
         records=records,
     )
