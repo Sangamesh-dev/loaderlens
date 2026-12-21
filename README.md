@@ -1,6 +1,7 @@
 # LoaderLens
 
-LoaderLens is an early-stage (v0.0.1, no detection logic yet), local-first static analyzer for pickle-based ML model files.
+LoaderLens is an early-stage (v0.0.1), local-first static analyzer for pickle-based ML model files.
+Status: the opcode decoder, the torch-zip reader and the verdict model are built and checked against real `pickle` and torch 2.15.0/2.5.1; the VM, classifier, loader profiles and CLI are not, so it cannot scan a file yet.
 It aims to model how real loaders (torch.load, numpy.load, joblib.load, pandas.read_pickle, …) actually reach `pickle`: which containers they unpack, which unpickler class they use, and what they do when a stream fails to parse.
 Each resolved callable is classified as a direct sink, known gadget, allowlisted constructor or unknown, rather than matched against a denylist.
 It never executes the file, makes no network calls, and needs no LLM to give a verdict.
