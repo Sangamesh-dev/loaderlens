@@ -2,6 +2,14 @@
 # Read as data with tomllib by loaderlens/profiles.py; nothing here is imported or resolved.
 # Every field of a profile has its citation in that profile's `sources` table (a URL at a tag,
 # with #L lines). tests/test_profiles.py fails on a field without one.
+#
+# Profile assumption (D1): every torch profile models a process that has only imported torch.
+# torch.serialization.add_safe_globals is process state. `import torch` itself registers the
+# _mesh_layout names (`user_allowed`: distributed/__init__.py#L167 -> device_mesh.py#L75), and a
+# process that has also imported torch.distributed.tensor allows the DTensor names too
+# (https://github.com/pytorch/pytorch/blob/v2.15.0/torch/distributed/tensor/__init__.py#L61-L73). Such a process may load what a
+# profile reports as BLOCKED_BY_LOADER; it never runs more than a profile reports, since those
+# names are torch's own constructors. Pinned both ways: tests/test_profiles_oracle.py (dtensor).
 
 [[profile]]
 key = "T1@2.15.0[weights_only=True]"
