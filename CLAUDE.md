@@ -10,7 +10,7 @@ Rule-based scanners (PickleScan, ModelScan, fickling) miss payloads because they
 2. **Loader-faithful exception and fallback handling**: what the real loader does when a stream is malformed, such as retrying with a second unpickler, falling through to another format, or swallowing the error.
 3. **Callable classification and sink reachability** instead of denylists.
 
-Module map (all stubs for now): `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `verdict.py` → `report.py`, with `cli.py` on top.
+Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `verdict.py` → `report.py`, with `cli.py` on top. Built: `decoder.py`, `containers.py` (torch zip), the verdict model in `verdict.py`. Stubs: `vm.py`, `resolver.py`, `report.py`, `cli.py`.
 
 ## Hard rules (MUST hold in every session)
 
@@ -29,7 +29,7 @@ Module map (all stubs for now): `containers.py` → `decoder.py` → `vm.py` →
 
 ## Output: per-loader verdict vector
 
-LoaderLens emits one verdict per (loader path × version × mode), e.g. T1@torch 2.15.0 `weights_only=True` = `blocked` while T2 = `malicious`. It never emits a single per-file verdict as the primary output. Values: `clean`, `suspicious`, `malicious`, `blocked`, `not_applicable`, `inconclusive` (never `clean` on truncation or unmodelled opcodes). Target versions: latest (see `docs/LOADER_MATRIX.md`) plus torch 2.5.1.
+LoaderLens emits a `VerdictVector`: one `ProfileVerdict(effect, outcome)` per (loader path × version × mode), plus a `not_applicable` list (ADR 0001, amended 2026-12-21). E.g. T1@torch 2.15.0 `weights_only=True` = `(NONE, BLOCKED_BY_LOADER)` while T2 = `(SINK, COMPLETES)`. It never emits a single per-file verdict as the primary output. `effect`: `SINK`, `UNKNOWN_CALLABLE`, `SAFE_ONLY`, `NONE`. `outcome`: `COMPLETES`, `RAISES_AFTER_EFFECTS`, `BLOCKED_BY_LOADER`, `UNANALYZABLE`. `severity()` derives `CLEAN` < `LOW` < `MEDIUM` < `HIGH` < `CRITICAL` from the pair: any `SINK` is `CRITICAL` even if the load then raises, and `UNANALYZABLE` (truncation, unmodelled opcode, corrupt or ambiguous container) is never `CLEAN`. Target versions: latest (see `docs/LOADER_MATRIX.md`) plus torch 2.5.1.
 
 ## Sink-model decision
 
@@ -57,7 +57,9 @@ We may *use* these techniques internally. We just don't lead with them.
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 .venv\Scripts\python -m pytest -q            # oracle tests deselected
-.venv\Scripts\python -m pytest -q -m oracle  # real-loader oracles (torch etc. need the approved `oracle` extra)
+.venv\Scripts\python -m pytest -q -m oracle  # stdlib pickle oracles; torch ones skip here
+.venv-oracle-215\Scripts\python -m pytest -q -m oracle  # real torch 2.15.0 (extra oracle-215, CPU)
+.venv-oracle-251\Scripts\python -m pytest -q -m oracle  # real torch 2.5.1 (extra oracle-251, CPU)
 .venv\Scripts\python -m ruff check .
 .venv\Scripts\python -m mypy src
 .venv\Scripts\python -m loaderlens   # prints the version

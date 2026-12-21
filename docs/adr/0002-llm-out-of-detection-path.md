@@ -22,4 +22,4 @@ LoaderLens's verdicts must be reproducible, auditable and available offline (CLA
 
 - No LLM dependency in `pyproject.toml`; runtime `dependencies = []` today.
 - If an explainer is added, it lives outside the detection modules, is opt-in, and its output is labelled as narration.
-- Unknown callables stay `EXECUTES_UNKNOWN_CALLABLE` until a cited seed entry or the depth-capped reachability signal (ADR 0004) says more.
+- Unknown callables stay `effect = UNKNOWN_CALLABLE` (ADR 0001) until a cited seed entry or the depth-capped reachability signal (ADR 0004) says more.

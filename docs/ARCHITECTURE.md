@@ -67,22 +67,23 @@ flowchart TB
         main["__main__.py<br/>prints version · BUILT"]:::secure
         cli["cli.py<br/>scan command · PLANNED wk3"]:::planned
     end
-    subgraph core["src/loaderlens: detection core, never calls a loader, never imports a pickle-named module"]
+    subgraph core["Detection core: src/loaderlens"]
         scan["scan.py, new file<br/>runs the profile fan-out · PLANNED wk3"]:::planned
         profiles["profiles.py, new file<br/>one LoaderProfile per matrix row · PLANNED wk2"]:::planned
-        containers["containers.py<br/>torch zip · BUILT wk1"]:::secure
-        decoder["decoder.py<br/>bytes to opcodes · BUILT wk1"]:::secure
+        containers["containers.py<br/>torch zip, matched to real torch · BUILT wk1–2"]:::secure
+        decoder["decoder.py<br/>raw-byte operands, stop reasons · BUILT wk1–2"]:::secure
         vm["vm.py<br/>call effects with byte offsets · PLANNED wk2"]:::planned
         resolver["resolver.py<br/>classify callables · PLANNED wk2"]:::planned
-        verdict["verdict.py<br/>ProfileVerdict, VerdictVector · PLANNED wk3"]:::planned
+        verdict["verdict.py<br/>effect × outcome, VerdictVector · BUILT wk2"]:::secure
         report["report.py<br/>SARIF + text · PLANNED wk3"]:::planned
     end
     data[("data/*.toml<br/>cited sinks and allowlists · PLANNED wk2")]:::planned
-    snapshot[("Pinned site-packages snapshot<br/>parsed as text · PLANNED wk8")]:::planned
+    snapshot[("Wheel snapshot index<br/>JSON, read as data · PLANNED wk2")]:::planned
     subgraph repo["Repository, outside the package"]
         canaries["tests/canaries.py<br/>benign canary builders · BUILT wk1"]:::secure
         corpus["corpus/README.md<br/>canary rules · BUILT"]:::secure
-        bench["bench/<br/>comparison harness · PLANNED wk3"]:::planned
+        bench["bench/<br/>comparison + ablation · PLANNED wk3"]:::planned
+        builder["scripts/build_snapshot.py<br/>wheels to JSON, only network use · PLANNED wk2"]:::planned
     end
     main -.->|"dispatch, PLANNED wk3"| cli
     cli -->|"file path"| scan
@@ -99,6 +100,7 @@ flowchart TB
     corpus -->|"rules for"| canaries
     canaries -->|"canary bytes"| bench
     bench -->|"runs"| cli
+    builder -->|"writes"| snapshot
     classDef client fill:#E6F1FB,stroke:#185FA5,color:#0C447C,stroke-width:1.5px
     classDef secure fill:#EAF3DE,stroke:#3B6D11,color:#27500A,stroke-width:1.5px
     classDef process fill:#FAEEDA,stroke:#854F0B,color:#633806,stroke-width:1.5px
@@ -111,23 +113,26 @@ flowchart TB
     linkStyle default stroke:#5F5E5A,stroke-width:1.5px
 ```
 
+Nothing in the detection core calls a real loader or imports a module named in a pickle.
+
 | Module | Owns | Status |
 |---|---|---|
 | `__init__.py` | `__version__ = "0.0.1"` | BUILT |
 | `__main__.py` | `main()` prints the version; registered as the `loaderlens` script in `pyproject.toml`. CLI dispatch moves here or to `cli.py` | BUILT; dispatch PLANNED (week 3) |
-| `containers.py` | Finding pickle streams exactly as each loader would. Today: `is_torch_zip` (first 4 bytes, matrix T1/T8) and `open_torch_zip`. Legacy tar/raw (T3–T5), npz/npy (N1–N3), joblib prefixes (J2), pandas extensions (P1) and nested containers come later | BUILT (torch zip, week 1); rest PLANNED (weeks 5, 6, 7, 9) |
-| `decoder.py` | Bytes → opcode stream: one stream per call, op budget, never executes | BUILT (week 1); raw-byte argument parsing PLANNED (week 2, [ADR 0003](adr/0003-raw-byte-argument-parsing.md)) |
+| `containers.py` | Finding pickle streams exactly as each loader would. Today: `is_torch_zip` (first 4 bytes, matrix T1/T8) and `open_torch_zip`, which follows the record-resolution rules observed against real torch 2.15.0 and 2.5.1 (LOADER_MATRIX "Observed" section) and raises `NotTorchZip` (profile not applicable) or `ContainerError` (UNANALYZABLE). Legacy tar/raw (T3–T5), npz/npy (N1–N3), joblib prefixes (J2), pandas extensions (P1) and nested containers come later | BUILT (torch zip, weeks 1–2); rest PLANNED (weeks 5, 6, 7, 9) |
+| `decoder.py` | Bytes → opcode stream: one stream per call, op budget, a `StopReason` for every stop, never executes. GLOBAL/INST/str/memo operands are parsed from raw bytes as `pickle._Unpickler` reads them ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); `pickletools` is only the opcode table | BUILT (weeks 1–2) |
 | `vm.py` | Non-executing stack/memo machine that emits `CallEffect`s with byte offsets and stop reasons | PLANNED (week 2, PLAN Task 3) |
 | `resolver.py` | Classifies the resolved callable first; depth-capped reachability second; never imports | PLANNED (week 2, Task 4); reachability PLANNED (week 8, Task 14) |
+| `scripts/build_snapshot.py` (outside the package) | Downloads the pinned wheels (`pip download --no-deps --only-binary :all:`), reads them as zips, AST-parses the `.py` files and writes a JSON index (module → defined callables → called names). No install, no import; the only code with network access, run by hand | PLANNED (week 2, PLAN Task 4b) |
 | `profiles.py` (new file) | `LoaderProfile` data per matrix row × version × mode | PLANNED (week 2, Task 5) |
-| `verdict.py` | Verdict enum, fail-closed rules, `ProfileVerdict`, `VerdictVector` | PLANNED (week 3, Task 6) |
+| `verdict.py` | `Effect`, `Outcome`, `Severity`, `severity()`, `ProfileVerdict`, `VerdictVector` (ADR 0001, amended) | BUILT (week 2, PLAN Task 2a); findings and the scan mapping PLANNED (week 3, Task 6) |
 | `scan.py` (new file) | Orchestrates: container inventory → profile fan-out → schedule → decode → VM → resolver → verdict | PLANNED (week 3, Tasks 6–7) |
-| `report.py` | Per-loader-path text report and SARIF | PLANNED (week 3, Task 8). PLAN Task 8 lists text/JSON only; SARIF is not yet in PLAN |
+| `report.py` | Per-loader-path text, JSON and SARIF 2.1.0 | PLANNED (week 3, Task 8) |
 | `cli.py` | `loaderlens scan <file> [--json]` and exit codes | PLANNED (week 3, Task 8) |
 | `data/` (new folder) | Cited TOML seed tables: sinks, gadgets, per-version torch allowlists, the pandas remap map | PLANNED (week 2, Tasks 4–5) |
 | `tests/canaries.py` | Benign canary pickles built opcode by opcode, plus a torch-zip writer | BUILT (week 1) |
 | `corpus/` | Rules for the benign corpus. No sample binaries are committed; samples are generated in `tmp_path` | BUILT (rules only) |
-| `bench/` | Comparison harness against other scanners | PLANNED (week 3, Task 9); only a README placeholder today |
+| `bench/` | Comparison harness against other scanners, plus an ablation run with loader emulation on and off | PLANNED (week 3, Task 9); only a README placeholder today |
 
 ## 4. Analysis pipeline
 
@@ -141,7 +146,7 @@ flowchart TB
     test{"Profile's own<br/>container test matches?"}
     na["Listed as not applicable<br/>no verdict for this profile"]:::external
     sched["Per-profile stream schedule<br/>stream count, nested streams, retry passes"]:::planned
-    dec["Decode<br/>op budget, partial ops kept"]:::secure
+    dec["Decode<br/>stop reason, partial ops kept"]:::secure
     vm["VM<br/>CallEffect events with byte offsets"]:::planned
     res["Resolver<br/>callable class first, reachability second"]:::planned
     pv["Verdict per profile<br/>raise point and fallback rules"]:::planned
@@ -191,22 +196,31 @@ flowchart TB
 | `N1`–`N3` | N1, N2, N3 | npy magic / zip (`PK\x03\x04` or `PK\x05\x06`) / anything else | one stream per object-dtype array; npz is lazy per key | C `_pickle` | none; default `allow_pickle=False` refuses before unpickling | N3 wraps any `Exception` after earlier opcodes have run | PLANNED (wk6) |
 | `J1`/`J2` | J1, J2 | raw / compressor chosen by magic prefix | outer stream plus **nested inner streams** mid-BUILD, sharing the outer `find_class` | pure-Python `pickle._Unpickler` (`NumpyUnpickler`) | none | `UnicodeDecodeError` → `ValueError` | PLANNED (wk6) |
 
-**Fail-closed verdict rules** ([ADR 0001](adr/0001-verdict-vector-fail-closed.md)). Each pass yields facts, and the pass verdict is the most severe fact present. Severity order, worst first:
+**Fail-closed verdict rules** ([ADR 0001](adr/0001-verdict-vector-fail-closed.md), amended 2026-12-21). Each pass yields an `effect` and an `outcome`; severity is derived from the pair, never stored. Only effects before the loader's raise point or the analyzer's stop count.
 
-`EXECUTES_SINK` > `FAILS_AFTER_EFFECTS` > `EXECUTES_UNKNOWN_CALLABLE` > `UNANALYZABLE` > `BLOCKED_BY_LOADER` > `CLEAN`
-
-A profile's verdict is the most severe of its pass verdicts. For P1, when the stage-1 namespace is unknown, it also covers both branches (stage 1 succeeds; stage 1 raises and pass 2 runs). Only effects before the loader's raise point count.
-
-| Fact in a pass | Contributes |
+| Fact in a pass | Sets |
 |---|---|
-| A `direct_sink` or `known_gadget` effect runs before any raise point or analyzer stop | `EXECUTES_SINK` |
-| The modelled loader raises after at least one non-allowlisted effect has run (P1 pass 1, N3, T3 first stream) | `FAILS_AFTER_EFFECTS` |
-| An `unknown` effect runs | `EXECUTES_UNKNOWN_CALLABLE` |
-| Container refusal, op-budget hit, truncated or malformed stream, protocol > 5, `NEXT_BUFFER`/`READONLY_BUFFER`, an opcode the VM does not model, or a TorchScript zip dispatched to `torch.jit.load` (T2, T8) | `UNANALYZABLE` |
-| The modelled loader raises before any non-allowlisted effect runs (T1 unsupported opcode or blocked global, T1 TorchScript `RuntimeError`, N1 `allow_pickle=False`, T5 legacy tar) | `BLOCKED_BY_LOADER` |
-| None of the above: decode complete, every effect allowlisted for this profile | `CLEAN` |
+| A `direct_sink` or `known_gadget` effect runs | `effect = SINK` |
+| An `unknown` effect runs, and no sink | `effect = UNKNOWN_CALLABLE` |
+| Only allowlisted effects run | `effect = SAFE_ONLY` |
+| No callable runs | `effect = NONE` |
+| Decode reaches `STOP`, the VM models every op and the modelled loader does not raise | `outcome = COMPLETES` |
+| The modelled loader raises after at least one effect ran (P1 pass 1, N3, T3 first stream) | `outcome = RAISES_AFTER_EFFECTS` |
+| The modelled loader raises before any non-allowlisted effect runs (T1 unsupported opcode or blocked global, T1@2.15.0 TorchScript `RuntimeError`, N1 `allow_pickle=False`, T5 legacy tar) | `outcome = BLOCKED_BY_LOADER` |
+| `ContainerError`; any `StopReason` other than `STOP` (`TRUNCATED`, `MALFORMED`, `OP_BUDGET`, `UNSUPPORTED_PROTOCOL`, `BUFFER_OPCODE`, `INVALID_OPCODE`); an opcode the VM does not model; a TorchScript zip dispatched to `torch.jit.load` (T2, and T8 in every mode, observed) | `outcome = UNANALYZABLE` |
 
-Ops decoded before an error still reach the VM. `decode()` returns the ops it parsed together with `complete=False` (BUILT), so a sink invoked before a truncation still yields `EXECUTES_SINK`.
+**Severity** (`verdict.severity()`, BUILT; `tests/test_verdict.py` covers all 16 pairs):
+
+| effect \ outcome | COMPLETES | RAISES_AFTER_EFFECTS | BLOCKED_BY_LOADER | UNANALYZABLE |
+|---|---|---|---|---|
+| `SINK` | CRITICAL | CRITICAL | CRITICAL | CRITICAL |
+| `UNKNOWN_CALLABLE` | HIGH | HIGH | HIGH | HIGH |
+| `SAFE_ONLY` | CLEAN | LOW | LOW | MEDIUM |
+| `NONE` | CLEAN | LOW | LOW | MEDIUM |
+
+A sink that runs and then raises is still `CRITICAL`: an exception-directed payload is the case the second axis exists for. `UNANALYZABLE` never summarises as `CLEAN`. A profile with several passes (P1) takes the most severe effect over its passes and the outcome of its last pass; when the stage-1 namespace is unknown, it also covers both branches (stage 1 succeeds; stage 1 raises and pass 2 runs). `VerdictVector.worst()` is the highest severity over the profiles, or `None` when no profile applied.
+
+Ops decoded before a stop still reach the VM. `decode()` keeps the ops it parsed whatever the `StopReason` (BUILT), so a sink invoked before a truncation yields `(SINK, UNANALYZABLE)`, which is `CRITICAL`.
 
 Protocol > 5 and the buffer opcodes stay UNANALYZABLE until an oracle test shows the profile's real loader rejects them. They are reclassified as a modelled raise only after that.
 
@@ -231,23 +245,23 @@ sequenceDiagram
     S->>C: open_torch_zip(path)
     C-->>S: archive/data.pkl bytes, is_torchscript False
     S->>D: decode(data.pkl bytes)
-    D-->>S: PROTO, 2 x SHORT_BINUNICODE, STACK_GLOBAL at o1, ..., REDUCE at o2, STOP
+    D-->>S: PROTO, 2 x SHORT_BINUNICODE, STACK_GLOBAL at o1, ..., REDUCE at o2, STOP, stop reason STOP
     S->>V: run(ops)
     V-->>S: CallEffect builtins.open via REDUCE at o2, global at o1
     rect rgb(234, 243, 222)
     S->>P: evaluate T1, torch 2.15.0, weights_only=True
     P-->>S: raise point o1, STACK_GLOBAL is unsupported (matrix T1)
     Note over S,P: the effect at o2 lies after the raise point, so it never runs
-    S->>S: T1 verdict BLOCKED_BY_LOADER
+    S->>S: T1 = effect NONE, outcome BLOCKED_BY_LOADER: LOW
     end
     rect rgb(252, 235, 235)
     S->>P: evaluate T2, torch 2.15.0, weights_only=False
     P-->>S: no raise point, C _pickle, no security find_class (matrix T2)
     S->>R: classify builtins.open
     R-->>S: direct_sink
-    S->>S: T2 verdict EXECUTES_SINK
+    S->>S: T2 = effect SINK, outcome COMPLETES: CRITICAL
     end
-    S-->>U: vector T1 BLOCKED_BY_LOADER, T2 EXECUTES_SINK
+    S-->>U: VerdictVector: T1 NONE/BLOCKED_BY_LOADER, T2 SINK/COMPLETES
 ```
 
 ### (b) pandas P1: pass 1 fails after effects, pass 2 re-runs the stream
@@ -272,7 +286,7 @@ sequenceDiagram
     P1-->>S: no, so find_class raises at o2, a retry type such as ImportError
     S->>R: classify A
     R-->>S: unknown
-    S->>S: pass 1 verdict FAILS_AFTER_EFFECTS, E1 already ran
+    S->>S: pass 1 = effect UNKNOWN_CALLABLE, outcome RAISES_AFTER_EFFECTS, E1 already ran
     end
     rect rgb(230, 241, 251)
     Note over S,P1: Pass 2, seek(0), pickle_compat.Unpickler, pure-Python _Unpickler (matrix P1 retry)
@@ -280,48 +294,52 @@ sequenceDiagram
     P1-->>S: G becomes G2 and the whole stream re-runs from offset 0
     S->>R: classify A again, then G2 and the later effects
     R-->>S: one class per callable
-    S->>S: pass 2 verdict from the same rules, e.g. EXECUTES_SINK if a sink runs
+    S->>S: pass 2 = effect and outcome by the same rules, e.g. SINK, COMPLETES
     end
-    S->>S: P1 verdict is the most severe pass, both passes kept
-    S-->>U: P1 ProfileVerdict with pass 1 and pass 2
+    S->>S: P1 = most severe effect of both passes, outcome of pass 2
+    S-->>U: P1 ProfileVerdict, both passes kept in notes
 ```
 
-If LoaderLens cannot tell whether *G* resolves in stage 1, both branches are evaluated and the more severe verdict wins. Whether a name resolves depends on what is installed where the file is loaded. The pinned snapshot (section 6, [ADR 0004](adr/0004-classify-callable-first-never-import.md)) narrows this case but does not remove it.
+If LoaderLens cannot tell whether *G* resolves in stage 1, both branches are evaluated and the one with the higher severity is reported. Whether a name resolves depends on what is installed where the file is loaded. The pinned snapshot (section 6, [ADR 0004](adr/0004-classify-callable-first-never-import.md)) narrows this case but does not remove it.
 
 ## 6. Core data model
+
+Type names follow the code (Step 2 naming decision, 2026-12-21): `Op`, `DecodeResult`, `StopReason`, `PickleStream` and `TorchZip` keep their `src/` names. Two planned names are chosen to avoid ambiguity: `CallEffect` (not `Call`, which reads as "a call site" or "the act of calling") and `ResolvedCallable` (not `Finding`, which suggests a verdict rather than a classified callable).
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Arial, sans-serif", "fontSize": "14px", "lineColor": "#5F5E5A", "primaryTextColor": "#2C2C2A"}}}%%
 classDiagram
     direction LR
-    class Opcode {
+    class Op {
         +str name
         +object arg
         +int pos
         +bytes raw
     }
     class DecodeResult {
-        +tuple~Opcode~ ops
-        +bool complete
+        +tuple~Op~ ops
+        +StopReason stop_reason
         +Optional~str~ error
-        +Optional~StopReason~ stop
+        +bool complete
     }
     class StopReason {
         <<enumeration>>
+        STOP
         TRUNCATED
         MALFORMED
         OP_BUDGET
-        PROTOCOL_UNSUPPORTED
+        UNSUPPORTED_PROTOCOL
         BUFFER_OPCODE
-        UNMODELLED_OPCODE
-        LIMIT_EXCEEDED
-        CONTAINER_REFUSED
+        INVALID_OPCODE
     }
-    class ContainerEntry {
+    class PickleStream {
         +str source
         +Optional~str~ member
-        +tuple~str~ chain
         +bytes data
+    }
+    class TorchZip {
+        +PickleStream stream
+        +bool is_torchscript
         +tuple~str~ records
     }
     class LoaderProfile {
@@ -345,7 +363,7 @@ classDiagram
         +int pass_no
     }
     class ResolvedCallable {
-        +CallEffect effect
+        +CallEffect call
         +str module
         +str name
         +CallableClass cls
@@ -361,109 +379,157 @@ classDiagram
     }
     class PassResult {
         +int pass_no
-        +str unpickler
         +tuple~ResolvedCallable~ findings
         +Optional~int~ raise_pos
-        +Optional~str~ raise_type
-        +Optional~StopReason~ stop
-        +Verdict verdict
+        +StopReason stop_reason
+        +Effect effect
+        +Outcome outcome
     }
     class ProfileVerdict {
         +str key
         +str row
         +str version
         +str mode
-        +Verdict verdict
-        +tuple~PassResult~ passes
+        +Effect effect
+        +Outcome outcome
         +tuple~str~ notes
+        +Severity severity
     }
     class VerdictVector {
         +str path
         +tuple~ProfileVerdict~ verdicts
         +tuple~str~ not_applicable
-        +worst() Verdict
+        +worst() Optional~Severity~
     }
-    class Verdict {
+    class Effect {
         <<enumeration>>
-        EXECUTES_SINK
-        FAILS_AFTER_EFFECTS
-        EXECUTES_UNKNOWN_CALLABLE
-        UNANALYZABLE
-        BLOCKED_BY_LOADER
-        CLEAN
+        SINK
+        UNKNOWN_CALLABLE
+        SAFE_ONLY
+        NONE
     }
-    DecodeResult "1" *-- "*" Opcode : ops
+    class Outcome {
+        <<enumeration>>
+        COMPLETES
+        RAISES_AFTER_EFFECTS
+        BLOCKED_BY_LOADER
+        UNANALYZABLE
+    }
+    class Severity {
+        <<enumeration>>
+        CLEAN
+        LOW
+        MEDIUM
+        HIGH
+        CRITICAL
+    }
+    DecodeResult "1" *-- "*" Op : ops
     DecodeResult --> StopReason
-    LoaderProfile ..> ContainerEntry : selects
-    ContainerEntry ..> DecodeResult : decoded into
+    TorchZip *-- PickleStream : stream
+    LoaderProfile ..> PickleStream : selects
+    PickleStream ..> DecodeResult : decoded into
     DecodeResult ..> CallEffect : VM emits
-    ResolvedCallable *-- CallEffect : effect
+    ResolvedCallable *-- CallEffect : call
     ResolvedCallable --> CallableClass
     PassResult "1" *-- "*" ResolvedCallable : findings
     ProfileVerdict "1" *-- "1..*" PassResult : passes
     ProfileVerdict ..> LoaderProfile : evaluated under
-    ProfileVerdict --> Verdict
+    ProfileVerdict --> Effect
+    ProfileVerdict --> Outcome
+    ProfileVerdict ..> Severity : derives
     VerdictVector "1" *-- "*" ProfileVerdict : verdicts
 ```
 
-Typed signatures. These are design targets; none of them are in `src/` except where a row in the mapping table below says BUILT.
+Typed signatures. The BUILT ones are copied from `src/`; the rest are design targets.
 
 ```python
-from dataclasses import dataclass
-from enum import StrEnum
-from typing import Literal
-
-
-class Verdict(StrEnum):          # ADR 0001; severity order is declaration order, worst first
-    EXECUTES_SINK = "EXECUTES_SINK"
-    FAILS_AFTER_EFFECTS = "FAILS_AFTER_EFFECTS"
-    EXECUTES_UNKNOWN_CALLABLE = "EXECUTES_UNKNOWN_CALLABLE"
-    UNANALYZABLE = "UNANALYZABLE"
-    BLOCKED_BY_LOADER = "BLOCKED_BY_LOADER"
-    CLEAN = "CLEAN"
-
-
-class CallableClass(StrEnum):    # ADR 0004
-    DIRECT_SINK = "direct_sink"
-    KNOWN_GADGET = "known_gadget"
-    ALLOWLISTED = "allowlisted"
-    UNKNOWN = "unknown"
-
-
-class StopReason(StrEnum):       # every member maps to UNANALYZABLE, never CLEAN
-    TRUNCATED = "truncated"
-    MALFORMED = "malformed"
-    OP_BUDGET = "op_budget"
-    PROTOCOL_UNSUPPORTED = "protocol_unsupported"   # PROTO > 5
-    BUFFER_OPCODE = "buffer_opcode"                 # NEXT_BUFFER / READONLY_BUFFER
-    UNMODELLED_OPCODE = "unmodelled_opcode"
-    LIMIT_EXCEEDED = "limit_exceeded"               # VM stack/memo/nesting caps
-    CONTAINER_REFUSED = "container_refused"
+# ---- BUILT: src/loaderlens/decoder.py ----
+class StopReason(StrEnum):   # every member except STOP maps to Outcome.UNANALYZABLE
+    STOP = "STOP"; TRUNCATED = "TRUNCATED"; MALFORMED = "MALFORMED"; OP_BUDGET = "OP_BUDGET"
+    UNSUPPORTED_PROTOCOL = "UNSUPPORTED_PROTOCOL"   # PROTO > 5
+    BUFFER_OPCODE = "BUFFER_OPCODE"                 # NEXT_BUFFER / READONLY_BUFFER
+    INVALID_OPCODE = "INVALID_OPCODE"
 
 
 @dataclass(frozen=True)
-class Opcode:                    # BUILT today as decoder.Op(name, arg, pos)
+class Op:
     name: str
-    arg: object                  # for GLOBAL/INST/STACK_GLOBAL operands and memo ops: parsed from raw (ADR 0003)
-    pos: int                     # byte offset in the stream
-    raw: bytes                   # PLANNED wk2: the operand bytes exactly as read
+    arg: object      # GLOBAL/INST: (module, name) tuple, raw-parsed (ADR 0003); memo ops: int
+    pos: int         # byte offset of the opcode
+    raw: bytes       # the operand bytes exactly as read
 
 
 @dataclass(frozen=True)
-class DecodeResult:              # BUILT as (ops, complete, error); `stop` PLANNED wk2
-    ops: tuple[Opcode, ...]      # kept even when complete is False
-    complete: bool
+class DecodeResult:
+    ops: tuple[Op, ...]          # kept whatever the stop reason
+    stop_reason: StopReason
     error: str | None
-    stop: StopReason | None
+
+    @property
+    def complete(self) -> bool: ...   # stop_reason is STOP
+
+
+def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult: ...
+
+
+# ---- BUILT: src/loaderlens/containers.py ----
+class NotTorchZip(Exception): ...     # profile not applicable (first 4 bytes != PK\x03\x04)
+class ContainerError(Exception): ...  # corrupt, rejected by torch, or ambiguous -> UNANALYZABLE
 
 
 @dataclass(frozen=True)
-class ContainerEntry:            # BUILT today as PickleStream(source, member, data) inside TorchZip
-    source: str                  # path of the scanned file
-    member: str | None           # raw ZipInfo.orig_filename / tar name; None for a raw stream (ADR 0006)
-    chain: tuple[str, ...]       # container nesting, e.g. ("tar", "zip"); PLANNED wk9
+class PickleStream:
+    source: str             # path of the scanned file
+    member: str | None      # stored name (ZipInfo.orig_filename); None for a raw stream (ADR 0006)
     data: bytes
-    records: tuple[str, ...]     # every raw member name in the enclosing archive
+
+
+@dataclass(frozen=True)
+class TorchZip:
+    stream: PickleStream
+    is_torchscript: bool    # exactly <prefix>/constants.pkl, case-sensitive (observed)
+    records: tuple[str, ...]
+
+
+def open_torch_zip(path: Path, *, max_member_bytes: int = MAX_MEMBER_BYTES) -> TorchZip: ...
+
+
+# ---- BUILT: src/loaderlens/verdict.py (ADR 0001, amended 2026-12-21) ----
+class Effect(StrEnum): SINK = ...; UNKNOWN_CALLABLE = ...; SAFE_ONLY = ...; NONE = ...
+class Outcome(StrEnum): COMPLETES = ...; RAISES_AFTER_EFFECTS = ...; BLOCKED_BY_LOADER = ...; UNANALYZABLE = ...
+class Severity(IntEnum): CLEAN = 0; LOW = 1; MEDIUM = 2; HIGH = 3; CRITICAL = 4
+
+
+def severity(effect: Effect, outcome: Outcome) -> Severity: ...   # table in section 4
+
+
+@dataclass(frozen=True)
+class ProfileVerdict:
+    key: str                # e.g. "T1@2.15.0[weights_only=True]"
+    row: str                # LOADER_MATRIX row id
+    version: str
+    mode: str
+    effect: Effect
+    outcome: Outcome
+    notes: tuple[str, ...] = ()
+    # PLANNED wk3 (PLAN Task 6): findings: tuple[ResolvedCallable, ...]; passes: tuple[PassResult, ...]
+
+    @property
+    def severity(self) -> Severity: ...
+
+
+@dataclass(frozen=True)
+class VerdictVector:
+    path: str
+    verdicts: tuple[ProfileVerdict, ...]
+    not_applicable: tuple[str, ...]          # profile keys whose container test did not match
+
+    def worst(self) -> Severity | None: ...  # secondary summary; None when no profile applied
+
+
+# ---- PLANNED ----
+class CallableClass(StrEnum):    # ADR 0004; PLAN Task 4
+    DIRECT_SINK = "direct_sink"; KNOWN_GADGET = "known_gadget"; ALLOWLISTED = "allowlisted"; UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True)
@@ -485,12 +551,12 @@ class FindClassRule:
 class FallbackRule:
     retry_on: frozenset[str]     # P1: AttributeError, ImportError, ModuleNotFoundError, TypeError, ValueError
     retry_unpickler: Literal["c_pickle", "py_unpickler", "torch_weights_only"] | None
-    torchscript: Literal["jit_load", "raise", "n/a"]   # T2/T8 jit_load, T1@2.15.0 raise
+    torchscript: Literal["jit_load", "raise", "n/a"]   # T1@2.15.0 raise; T2 and T8 (every mode) jit_load
 
 
 @dataclass(frozen=True)
-class LoaderProfile:             # PLANNED wk2 (PLAN Task 5); one per matrix row x version x mode
-    row: str                     # LOADER_MATRIX id, e.g. "T1"
+class LoaderProfile:             # PLAN Task 5; one per matrix row x version x mode
+    row: str
     library: str
     version: str
     mode: str                    # e.g. "weights_only=True"
@@ -502,7 +568,7 @@ class LoaderProfile:             # PLANNED wk2 (PLAN Task 5); one per matrix row
 
 
 @dataclass(frozen=True)
-class CallEffect:                # PLANNED wk2 (PLAN Task 3 calls it vm.Call)
+class CallEffect:                # PLAN Task 3 (vm.py)
     module: str                  # as named in the stream, never imported
     name: str
     via: Literal["REDUCE", "NEWOBJ", "NEWOBJ_EX", "BUILD", "INST", "OBJ"]
@@ -513,55 +579,35 @@ class CallEffect:                # PLANNED wk2 (PLAN Task 3 calls it vm.Call)
 
 
 @dataclass(frozen=True)
-class ResolvedCallable:          # PLANNED wk2 (PLAN Task 4)
-    effect: CallEffect
+class ResolvedCallable:          # PLAN Tasks 4 and 6
+    call: CallEffect
     module: str                  # after alias normalisation (posix/nt -> os) and any profile remap
     name: str
     cls: CallableClass
     source: str                  # citation of the seed entry, or "default" for UNKNOWN
-    reach_path: tuple[str, ...]  # secondary, depth-capped; only for UNKNOWN; PLANNED wk8
+    reach_path: tuple[str, ...]  # secondary, depth-capped; only for UNKNOWN; PLAN Task 14
 
 
 @dataclass(frozen=True)
-class PassResult:
+class PassResult:                # PLAN Tasks 6 and 7
     pass_no: int
-    unpickler: str
-    findings: tuple[ResolvedCallable, ...]   # only effects before raise_pos / stop
+    findings: tuple[ResolvedCallable, ...]   # only effects before raise_pos / the stop
     raise_pos: int | None                    # where the modelled loader raises
     raise_type: str | None                   # e.g. "UnpicklingError", "ImportError"
-    stop: StopReason | None                  # where the analyzer had to stop
-    verdict: Verdict
-
-
-@dataclass(frozen=True)
-class ProfileVerdict:            # PLANNED wk3 (PLAN Task 6 calls it LoaderVerdict)
-    key: str                     # e.g. "T1@2.15.0[weights_only=True]"
-    row: str
-    version: str
-    mode: str
-    verdict: Verdict             # most severe PassResult.verdict
-    passes: tuple[PassResult, ...]
-    notes: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class VerdictVector:             # PLANNED wk3 (PLAN Task 6 calls it ScanResult)
-    path: str
-    verdicts: tuple[ProfileVerdict, ...]
-    not_applicable: tuple[str, ...]          # profile keys whose container test did not match
-
-    def worst(self) -> Verdict: ...          # secondary summary; always shown next to the vector
+    stop_reason: StopReason                  # STOP, or where the analyzer had to stop
+    effect: Effect
+    outcome: Outcome
 ```
 
-| Architecture type | In `src/` today | Name in PLAN.md |
+| Type | Module | Status |
 |---|---|---|
-| `Opcode` | `decoder.Op(name, arg, pos)`: BUILT, no `raw` field | `Op` |
-| `DecodeResult` | `decoder.DecodeResult(ops, complete, error)`: BUILT, no `stop` field | `DecodeResult` |
-| `ContainerEntry` | `containers.PickleStream(source, member, data)` + `TorchZip(stream, is_torchscript, records)`: BUILT | same |
-| `LoaderProfile` | — | `LoaderProfile` (Task 5) |
-| `CallEffect` | — | `Call` (Task 3) |
-| `ResolvedCallable` | — | `CallableClass` + `Finding` (Tasks 4, 6) |
-| `ProfileVerdict`, `VerdictVector` | — | `LoaderVerdict`, `ScanResult` (Task 6) |
+| `Op`, `DecodeResult`, `StopReason`, `decode` | `decoder.py` | BUILT (week 1; `raw`, `stop_reason` week 2). The VM adds its own stops (unmodelled opcode, stack/memo/nesting limits) in Task 3 |
+| `PickleStream`, `TorchZip`, `NotTorchZip`, `ContainerError` | `containers.py` | BUILT. A `chain` field for nested containers is PLANNED (week 9) |
+| `Effect`, `Outcome`, `Severity`, `severity`, `ProfileVerdict`, `VerdictVector` | `verdict.py` | BUILT (week 2) |
+| `CallEffect` | `vm.py` | PLANNED (Task 3) |
+| `CallableClass`, `ResolvedCallable` | `resolver.py` | PLANNED (Tasks 4, 6) |
+| `LoaderProfile`, `StreamSchedule`, `FindClassRule`, `FallbackRule` | `profiles.py` | PLANNED (Task 5) |
+| `PassResult` | `scan.py` | PLANNED (Tasks 6, 7) |
 
 ## 7. Trust boundaries & the tool's own threat model
 
@@ -571,17 +617,17 @@ flowchart LR
     subgraph untrusted["Untrusted: attacker-controlled"]
         mf["Model file bytes<br/>zip, tar, compressed, raw"]:::risk
     end
-    subgraph proc["LoaderLens process: reads bytes, executes nothing from the file"]
-        cont["containers<br/>size cap, refuse ambiguity · BUILT"]:::secure
-        dec["decoder<br/>op budget, one stream · BUILT"]:::secure
+    subgraph proc["LoaderLens process"]
+        cont["containers<br/>size cap, stored names, refuse ambiguity · BUILT"]:::secure
+        dec["decoder<br/>op budget, stop reasons · BUILT"]:::secure
         vmn["vm<br/>stack, memo and nesting caps"]:::planned
         res["resolver<br/>names stay strings, never imported"]:::planned
-        ver["verdict<br/>fail-closed"]:::planned
+        ver["verdict<br/>effect x outcome, fail-closed · BUILT"]:::secure
         nonet["No network access<br/>package and default tests"]:::secure
     end
     subgraph static["Trusted static data, versioned in the repo"]
         seeds[("Sinks and allowlists<br/>cited TOML")]:::planned
-        snap[("site-packages snapshot<br/>parsed as text, AST only")]:::planned
+        snap[("Wheel snapshot index<br/>AST-derived JSON, never imported")]:::planned
     end
     subgraph iso["Isolated: test time only"]
         orc["Oracle venvs<br/>real loaders on test-built canaries in tmp_path"]:::external
@@ -611,7 +657,7 @@ flowchart LR
     linkStyle default stroke:#5F5E5A,stroke-width:1.5px
 ```
 
-**The model file is the only untrusted input.** Everything it influences is handled as data: bytes, opcode arguments, and module and name strings. Nothing from the file is executed, imported or opened as a path.
+**The model file is the only untrusted input.** The LoaderLens process reads its bytes and executes nothing from it. Everything the file influences is handled as data: bytes, opcode arguments, and module and name strings. Nothing from the file is executed, imported or opened as a path.
 
 **Two places run real code, both test-time only.** Oracle venvs run real loaders, and the benchmark venv runs other scanners. Both work only on files generated by the test or harness, never on user input.
 
@@ -619,15 +665,15 @@ flowchart LR
 |---|---|---|---|
 | Zip decompression bomb | Declared `file_size` checked against `MAX_MEMBER_BYTES` (512 MiB) before `z.read` | `containers.open_torch_zip` | `test_oversized_data_pkl_is_refused` |
 | Corrupt, encrypted or unsupported-codec member crashes the scan | `BadZipFile`, `zlib.error`, `RuntimeError`, `NotImplementedError`, `EOFError`, `OSError` wrapped as `ContainerError` → UNANALYZABLE | `containers._ZIP_ERRORS`; mapping in `verdict` | `test_corrupt_member_raises_container_error`; mapping TODO week 3 |
-| Ambiguous archive makes us scan a record the loader would not pick | More than one `<prefix>/data.pkl` (case-insensitive) → refuse | `containers.open_torch_zip` | `test_two_data_pkl_records_is_ambiguous`, `test_case_variant_data_pkl_is_ambiguous` |
-| Member-name normalisation differs by OS (`\` → `/` only on Windows) | Match on raw `ZipInfo.orig_filename` ([ADR 0006](adr/0006-raw-member-names-refuse-ambiguity.md)) | `containers` | TODO week 3 (code uses `namelist()` today) |
-| Op-count exhaustion | `max_ops` budget (default 1,000,000) → `complete=False`, error "op budget exceeded" | `decoder.decode` | `test_decode_respects_max_ops` |
-| Truncated, malformed or empty stream | `complete=False` with an error, ops kept → UNANALYZABLE unless a sink ran first | `decoder.decode`; mapping in `verdict` | `test_decode_truncated_is_incomplete`, `test_decode_garbage_is_incomplete`, `test_decode_empty_is_incomplete`; mapping TODO week 3 |
+| Ambiguous archive makes us scan a record the loader would not pick | More than one `<prefix>/data.pkl` (case-insensitive) → refuse; torch's own pick moves with the layout (observed) | `containers._torch_layout` | `test_case_variant_data_pkl_is_ambiguous`, `test_open_torch_zip_matches_observed_torch` |
+| Member-name normalisation differs by OS (`\` → `/` only on Windows; NUL truncation everywhere) | Match on stored `ZipInfo.orig_filename` and read by `ZipInfo` ([ADR 0006](adr/0006-raw-member-names-refuse-ambiguity.md)) | `containers` | `test_backslash_names_same_on_windows_and_linux` (simulates both OSes) |
+| Op-count exhaustion | `max_ops` budget (default 1,000,000) → `StopReason.OP_BUDGET` | `decoder.decode` | `test_decode_respects_max_ops`, `test_op_budget_stop_reason` |
+| Truncated, malformed or empty stream | `StopReason` `TRUNCATED` / `MALFORMED` / `INVALID_OPCODE`, ops kept → `UNANALYZABLE` (a sink that ran first still makes it `CRITICAL`) | `decoder.decode`; mapping in `scan` | `test_stop_reasons`, `test_decode_truncated_is_incomplete`, `test_decode_empty_is_incomplete`; mapping TODO week 3 |
 | Huge single argument (e.g. BINBYTES8) exhausting memory | Zip: the member cap bounds it. Raw files: an input-size cap | `containers`; `scan` | Zip: `test_oversized_data_pkl_is_refused`; raw cap TODO week 10 |
 | Deep nesting: stack/memo growth, containers inside containers | VM stack, memo and nesting caps → `LIMIT_EXCEEDED`; container depth cap | `vm`; `containers` | TODO week 2 (VM), week 9 (containers) |
-| Protocol > 5 or `NEXT_BUFFER`/`READONLY_BUFFER` read as complete | Flagged as a stop reason → UNANALYZABLE (`decode()` reports these as `complete=True` today) | `vm` / `verdict` | TODO week 2–3 |
-| Parser differential: decoder vs C `_pickle` vs `pickle._Unpickler` on GLOBAL/INST arguments | Raw-byte argument parsing ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); differential oracle against `pickle._Unpickler` on canary bytes | `decoder` | TODO week 2 |
-| Parser differential: torch C++ zip reader vs `zipfile` (record lookup, case, central directory vs local header) | Refuse ambiguity; oracle on real `torch.save` output | `containers` + oracle | `test_real_torch_save_layout_is_found` (oracle; skipped until torch is installed); crafted-zip differentials TODO week 9 |
+| Protocol > 5 or `NEXT_BUFFER`/`READONLY_BUFFER` read as complete | Stop reasons `UNSUPPORTED_PROTOCOL` / `BUFFER_OPCODE`; never `complete` | `decoder.decode` | `test_stop_reasons` |
+| Parser differential: decoder vs C `_pickle` vs `pickle._Unpickler` on GLOBAL/INST arguments and memo indices | Raw-byte operand parsing ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); differential oracle against both unpicklers, with their known disagreements listed in `C_DIFFERS` | `decoder` | `test_find_class_arguments_match`, `test_memo_indices_predict_real_lookup` (oracle) |
+| Parser differential: torch C++ zip reader vs `zipfile` (prefix, case, stored names, data before the first record) | Follow the rules observed against real torch 2.15.0 and 2.5.1; refuse where torch's pick is not reproducible | `containers._torch_layout` + oracle | `test_real_torch_load_behaviour`, `test_open_torch_zip_agrees_with_real_torch`, `test_real_torch_save_layout_is_found` (oracle, in `.venv-oracle-215` and `.venv-oracle-251`) |
 | Resolver imports a module named in the pickle | Names stay strings; classification by seed table and AST of a pinned snapshot; no `importlib` in `resolver` ([ADR 0004](adr/0004-classify-callable-first-never-import.md)) | `resolver` | TODO week 2 (e.g. `sys.modules` unchanged after `classify`) |
 | Detection code calls a real loader | Hard rule in CLAUDE.md; review | `src/` | TODO week 10 (static test scanning `src/` for loader calls) |
 | Oracle payload escapes `tmp_path` or reaches the network | Benign canaries only, built in-test, marker in `tmp_path`; `oracle` marker deselected by `addopts`; separate venvs ([ADR 0005](adr/0005-real-loaders-oracle-only.md)) | `tests/`, `pyproject.toml` | `test_canary_fires_under_stdlib_pickle` (marker appears in `tmp_path`) |
@@ -695,7 +741,7 @@ flowchart LR
 - **Runs:** LoaderLens runs in-process. PickleScan and modelaudit-picklescan run as local subprocesses from a separate `bench/.venv`. Installing that venv needs approval.
 - **Output:** one table. LoaderLens contributes its vector; the other scanners contribute their single verdict.
 - **Ablation:** a second LoaderLens run with loader emulation turned off. That means one generic unrestricted profile with no fallback passes and no per-loader raise points. The difference between the two runs measures what loader faithfulness adds.
-- **Not yet scheduled:** the ablation switch is not yet in PLAN Task 9. ModelScan and fickling come later, without a week.
+- **Scheduled:** the ablation switch is in PLAN Task 9 (`scan_path(..., emulate_loaders=False)`). ModelScan and fickling come later, without a week.
 - **No scanners in the default suite:** default tests cover only the table formatter.
 
 ```mermaid
@@ -705,8 +751,8 @@ flowchart LR
     build["Build canary bytes<br/>inside tmp_path"]:::secure
     subgraph envs["One venv per pinned version"]
         base["Main .venv<br/>stdlib pickle only · BUILT"]:::secure
-        e215[".venv-oracle-215<br/>torch 2.15.0, numpy 2.5.5, joblib 1.6.0, pandas 3.1.2 · PLANNED wk2"]:::planned
-        e251[".venv-oracle-251<br/>torch 2.5.1 · PLANNED wk2"]:::planned
+        e215[".venv-oracle-215<br/>torch 2.15.0, numpy 2.5.5, joblib 1.6.0, pandas 3.1.2 · BUILT wk2"]:::secure
+        e251[".venv-oracle-251<br/>torch 2.5.1, same numpy/joblib/pandas · BUILT wk2"]:::secure
     end
     real["Real loader call<br/>on those bytes only"]:::risk
     obs["Observed outcome<br/>marker file, exception type"]:::process
@@ -736,30 +782,18 @@ flowchart LR
 **Oracle** ([ADR 0005](adr/0005-real-loaders-oracle-only.md)).
 - **What it is for:** oracle tests are the only place a real loader runs. Each one builds benign canary bytes in `tmp_path`, loads them with the real library, records the observable outcome (marker file present, exception type), and asserts that LoaderLens's verdict for the same bytes agrees.
 - **Selection:** they are marked `@pytest.mark.oracle`. `pyproject.toml` sets `addopts = "-m 'not oracle'"`, so `pytest -q` never runs them.
-- **Built today:** the stdlib oracle (`test_canary_fires_under_stdlib_pickle`, three cases) runs in the main `.venv`. The torch oracle `test_real_torch_save_layout_is_found` skips via `pytest.importorskip("torch")`.
-- **Planned venvs:** `.venv-oracle-215` (the matrix pins) and `.venv-oracle-251` (torch 2.5.1 for T8) keep the two torch versions from colliding. Neither exists yet, and creating them needs approval.
-- **Today's pin:** `pyproject.toml` defines a single `oracle` extra pinned to torch 2.15.0, numpy 2.5.5, joblib 1.6.0 and pandas 3.1.2. There is no 2.5.1 pin.
+- **Built today:** stdlib oracles run in every venv: `test_canary_fires_under_stdlib_pickle` and the decoder differential `tests/test_decoder_oracle.py` (both `pickle._Unpickler` and C `_pickle`). Torch oracles (`tests/test_containers_oracle.py`, `test_real_torch_save_layout_is_found`) run in the torch venvs and skip elsewhere via `pytest.importorskip("torch")`.
+- **Venvs (BUILT 2026-12-21, CPU wheels):** `.venv-oracle-215` with the `oracle-215` extra (torch 2.15.0, numpy 2.5.5, joblib 1.6.0, pandas 3.1.2) and `.venv-oracle-251` with the `oracle-251` extra (torch 2.5.1, same numpy/joblib/pandas; torch 2.5.1 declares no numpy requirement). Both are git-ignored; the install commands are commented in `pyproject.toml`.
 
 ## 10. Open risks
 
-Each risk names the PLAN week it must be resolved in. The first five are places where docs and code disagree today.
+Each risk names the PLAN week it must be resolved in. Resolved on 2026-12-21 (week 2): the verdict-model drift across SCOPE/PLAN/CLAUDE (ADR 0001 amended, docs synced), loader-faithful decoder operands and stop reasons (ADR 0003), stored member names and the NotTorchZip/ContainerError split in `containers`, the two oracle venvs, and the missing SARIF, ablation and snapshot tasks in PLAN.
 
-- **Verdict model drift (week 3, Task 6).** SCOPE.md, PLAN.md and CLAUDE.md still use the old values `clean/suspicious/malicious/blocked/not_applicable/inconclusive` and the type names `LoaderVerdict`/`ScanResult`/`Call`. [ADR 0001](adr/0001-verdict-vector-fail-closed.md) supersedes them. Those documents must be reconciled before Task 6 is implemented.
-- **Decoder arguments are not loader-faithful yet (week 2, Task 3).**
-  - `decode()` takes arguments from `pickletools.genops`, so GLOBAL and INST arguments come back escape-decoded and space-joined. Observed: `decode(b"cbuilt\\x69ns\nopen\n.")` yields `GLOBAL 'builtins open'`.
-  - `decode()` reports protocol 6, `NEXT_BUFFER` and `READONLY_BUFFER` as `complete=True`, and has no stop-reason field.
-  - [ADR 0003](adr/0003-raw-byte-argument-parsing.md) requires raw-byte parsing and stop reasons. PLAN Task 3 does not list either yet.
-- **Containers do not yet use raw names (week 3).**
-  - `open_torch_zip` matches on `namelist()` (normalised `ZipInfo.filename`, OS-dependent for `\`), not `orig_filename`.
-  - It accepts records spread across different top-level prefixes.
-  - It sets `is_torchscript` from a case-sensitive `constants.pkl` match that is not tied to the `data.pkl` prefix.
-  - It raises the same `ContainerError` for "not a torch zip" (should be not-applicable) as for corrupt or ambiguous archives (should be UNANALYZABLE). `scan` must call `is_torch_zip` first to tell them apart.
 - **Oracle coverage gaps (week 2, Task 5; week 9, Task 15).**
-  - There is a single `oracle` extra pinned to torch 2.15.0; the 2.5.1 pin and both separate venvs don't exist yet.
   - T8's allowlist parity with 2.15.0 is UNVERIFIED.
-  - So is how torch's C++ reader picks the `data.pkl` record (T1).
-  - The differences between the miniz C library torch uses and Python's `zipfile` are unstudied.
-- **The resolver snapshot is unplanned (week 2, Task 4; week 8, Task 14).** PLAN Task 4 is a seed table only. How to obtain a pinned site-packages snapshot as text, without installing or importing anything, is an open question. The P1 stage-1 "does G resolve?" decision depends on it; until then both branches are evaluated.
-- **SARIF and the ablation flag are not in PLAN (week 3, Tasks 8–9).** PLAN Task 8 specifies text/JSON only, and Task 9 has no ablation run.
+  - Torch's zip record resolution is now observed (LOADER_MATRIX "Observed" section), but the C++ reader was not read, so the rules are only as general as the 22 crafted layouts. Layouts where torch's pick moves (duplicates, case variants) are refused rather than modelled.
+  - The decoder differential ran on one CPython (3.12.10, Windows). C vs Python disagreements found so far are pinned in `C_DIFFERS`; other CPython versions are untested.
+- **Profiles must consume the new decoder and container signals (week 2–3, Tasks 3, 5, 6).** C `_pickle` rejects two inputs that `pickle._Unpickler` resolves (an empty module line; a last line with no newline). A profile using C `_pickle` (T2, T8, P1 pass 1) must treat those as a raise, not as a resolved global. STRING-family operands keep `pickletools`' decoding; profiles that need another encoding re-decode `Op.raw`.
+- **The resolver snapshot is planned but not built (week 2, Task 4b; week 8, Task 14).** `scripts/build_snapshot.py` will be the only code with network access, and it must never install or import what it downloads. The P1 stage-1 "does G resolve?" decision depends on it; until then both branches are evaluated.
 - **Resource limits beyond zip members and op count (week 2, Task 3; week 10, Task 16).** VM stack, memo and nesting caps and a raw-file size cap are not built. Until they are, a large raw pickle is bounded only by the op budget and available memory.
 - **Fallback modelling is per row and easy to get subtly wrong (weeks 3–6).** P1's five retry exception types, N3's wrap-everything behaviour, T3's "first stream runs before the magic check" and J1's nested inner unpickler sharing the outer `find_class` each need their own oracle test. A profile without one should be reported with a note that it is unconfirmed.
