@@ -1,1 +1,133 @@
-"""Callable resolver and classifier: direct sink, known gadget, allowlisted, or unknown."""
+"""Callable resolver and classifier: direct sink, known gadget, allowlisted, or unknown.
+
+ADR 0004: classify the resolved callable first, from strings only. Nothing named in a pickle
+is imported, looked up or called here; module and name stay strings (tests/test_never_imports.py).
+The seed table is data/sinks.toml, every entry cited.
+"""
+
+import functools
+import re
+import tomllib
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+from pathlib import Path
+
+from loaderlens.vm import CallEffect, CallResult, GlobalRef
+
+SEEDS = Path(__file__).with_name("data") / "sinks.toml"
+
+# names the loaders map to another module: Python 2 names (pickle.py _compat_pickle with
+# fix_imports) and the C modules behind os and pickle
+_ALIASES = {
+    "posix": "os",
+    "nt": "os",
+    "__builtin__": "builtins",
+    "cPickle": "pickle",
+    "copy_reg": "copyreg",
+    "_pickle": "pickle",
+}
+_RESULT = re.compile(r"<result of #(\d+)>")
+
+
+class CallableClass(StrEnum):
+    DIRECT_SINK = "direct_sink"
+    KNOWN_GADGET = "known_gadget"
+    ALLOWLISTED = "allowlisted"
+    UNKNOWN = "unknown"
+
+
+_RANK = {c: i for i, c in enumerate(CallableClass)}  # the order above: most severe first
+
+
+@dataclass(frozen=True)
+class ResolvedCallable:
+    effect: CallEffect
+    module: str  # normalized; for a folded call, the callee the chain reaches
+    name: str
+    cls: CallableClass
+    source: str | None  # the seed entry's citation; None for UNKNOWN
+
+
+def normalize(module: str, name: str) -> tuple[str, str]:
+    return _ALIASES.get(module, module), name
+
+
+def load_seed_entries() -> list[dict[str, str]]:
+    entries: list[dict[str, str]] = tomllib.loads(SEEDS.read_text(encoding="utf-8"))["entry"]
+    return entries
+
+
+@functools.cache
+def _index() -> dict[str, tuple[CallableClass, str]]:
+    return {
+        f"{e['module']}.{e['name']}": (CallableClass(e["class"]), e["source"])
+        for e in load_seed_entries()
+    }
+
+
+def classify_name(module: str, name: str) -> tuple[CallableClass, str | None]:
+    """The full dotted path, and for a dotted qualname also its final attribute on the part
+    before it ("x", "os.system" -> os.system): the more severe class wins."""
+    module, name = normalize(module, name)
+    keys = [f"{module}.{name}"]
+    parts = name.split(".")
+    if len(parts) > 1:
+        keys.append(".".join(normalize(parts[-2], parts[-1])))
+    hits = [_index()[k] for k in keys if k in _index()]
+    if not hits:
+        return CallableClass.UNKNOWN, None
+    return min(hits, key=lambda h: _RANK[h[0]])
+
+
+# what a call returns, where its constant args tell: a module ("os", "") or an attribute
+_Folded = tuple[str, str]
+
+
+def _returns(
+    module: str, name: str, args: tuple[object, ...] | None, done: list[_Folded | None]
+) -> _Folded | None:
+    if not args:
+        return None
+    key = f"{module}.{name}"
+    if key in ("builtins.__import__", "importlib.import_module") and len(args) == 1:
+        target = args[0]
+        if not isinstance(target, str) or not target or target.startswith("."):
+            return None
+        # __import__("a.b") returns the top package a; import_module("a.b") returns a.b
+        return (target.partition(".")[0] if key == "builtins.__import__" else target), ""
+    if key == "builtins.getattr" and len(args) == 2 and isinstance(args[1], str):
+        obj, attr = args
+        if isinstance(obj, GlobalRef):
+            return normalize(obj.module, f"{obj.name}.{attr}")
+        if isinstance(obj, CallResult):
+            if obj.instance_of:  # an instance: the attribute is its class's
+                return obj.instance_of[0], f"{obj.instance_of[1]}.{attr}"
+            owner = done[obj.effect_id] if obj.effect_id < len(done) else None
+            if owner:
+                return owner[0], f"{owner[1]}.{attr}" if owner[1] else attr
+    return None
+
+
+def resolve(effects: Sequence[CallEffect]) -> tuple[ResolvedCallable, ...]:
+    """Classify each effect of one VM run (effects as VMResult.effects gives them, so
+    `<result of #k>` names effects[k]). A call on a folded getattr/__import__ result is
+    classified as the callee the chain reaches; anything unfoldable stays UNKNOWN."""
+    done: list[_Folded | None] = []
+    out = []
+    for e in effects:
+        module, name = e.module, e.name
+        m = _RESULT.fullmatch(module)
+        if m and int(m[1]) < len(done):
+            target = done[int(m[1])]
+            if target and target[1]:  # calling a module is no call; it stays unknown
+                module, name = target
+        module, name = normalize(module, name)
+        cls, source = classify_name(module, name)
+        out.append(ResolvedCallable(e, module, name, cls, source))
+        done.append(_returns(module, name, e.const_args, done))
+    return tuple(out)
+
+
+def classify(effect: CallEffect) -> ResolvedCallable:
+    return resolve([effect])[0]

@@ -91,6 +91,9 @@ class CallEffect:
     # HASH/EQ name the key object itself: the method that runs is its type's
     stream: int
     pass_no: int
+    # the positional args when each is a str/int/bytes constant or an object reference
+    # (GlobalRef, CallResult), for the resolver to fold constant getattr chains; else None
+    const_args: tuple[object, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -142,6 +145,24 @@ def _label(v: Value) -> tuple[str, str, int | None]:
         return v.module, v.name, v.pos
     assert isinstance(v, CallResult)
     return v.instance_of or (f"<result of #{v.effect_id}>", "", None)
+
+
+def _const_args(args: "Value | list[Value]") -> tuple[object, ...] | None:
+    if isinstance(args, Container):
+        if args.kind != "tuple" or len(args.items) != args.size:
+            return None
+        args = args.items
+    if not isinstance(args, list):
+        return None
+    out: list[object] = []
+    for v in args:
+        if isinstance(v, GlobalRef | CallResult):
+            out.append(v)
+        elif isinstance(v, Const) and type(v.value) in (str, int, bytes):
+            out.append(v.value)
+        else:
+            return None
+    return tuple(out)
 
 
 def _is_object(v: Value) -> bool:  # anything the stream can't tell the type of
@@ -287,13 +308,20 @@ class _Machine:
 
     # -- effects --------------------------------------------------------------------------
     def effect(
-        self, callee: tuple[str, str, int | None], via: Via, *, instance: bool = False
+        self,
+        callee: tuple[str, str, int | None],
+        via: Via,
+        *,
+        instance: bool = False,
+        const_args: tuple[object, ...] | None = None,
     ) -> CallResult:
         if len(self.effects) >= self.limits.max_effects:
             raise _Halt(StopReason.LIMIT_EXCEEDED, self.op.pos, "max_effects")
         module, name, global_pos = callee
         self.effects.append(
-            CallEffect(module, name, via, self.op.pos, global_pos, self.stream, self.pass_no)
+            CallEffect(
+                module, name, via, self.op.pos, global_pos, self.stream, self.pass_no, const_args
+            )
         )
         return CallResult(len(self.effects) - 1, callee if instance else None)
 
@@ -325,7 +353,11 @@ class _Machine:
         # pickle.py _instantiate / _pickle.c instantiate: cls.__new__(cls) when there are no
         # args and cls is a type, otherwise cls(*args)
         self._callable(cls)
-        self.push(self.effect(_label(cls), via, instance=not args))
+        self.push(
+            self.effect(
+                _label(cls), via, instance=not args, const_args=_const_args(args) if args else None
+            )
+        )
 
     def method(self, via: Via, items: list[Value]) -> None:
         """APPEND(S)/SETITEM(S)/ADDITEMS: a method call on the target below the items."""
@@ -537,7 +569,7 @@ class _Machine:
             args, func = self.pop(), self.pop()
             self._callable(func)
             self._iterable(args, c_needs="tuple")
-            self.push(self.effect(_label(func), "REDUCE"))
+            self.push(self.effect(_label(func), "REDUCE", const_args=_const_args(args)))
         elif name == "NEWOBJ":
             args, cls = self.pop(), self.pop()
             self._callable(cls)
