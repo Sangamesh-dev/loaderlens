@@ -112,6 +112,10 @@ build_allowlist = true
 setitem_check = true
 persid_rejects = "not_tuple_or_int"
 persid_not_tuple = "saved_id must be a tuple, got {type}"
+persid_typename_shown = "type"  # f"... but got {type(pid[0])}"
+# add_safe_globals calls that `import torch` itself makes (torch/distributed/__init__.py#L167 imports
+# device_mesh); importing torch.distributed.tensor adds the DTensor names (process state: not modelled)
+user_allowed = ["torch.distributed._mesh_layout._FlatLayout", "torch.distributed._mesh_layout._MeshLayout"]
 encoding = "utf-8"
 opcodes = [
   "GLOBAL",
@@ -309,6 +313,8 @@ build_allowlist = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weight
 setitem_check = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L478-L486"
 persid_rejects = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L535-L550"
 persid_not_tuple = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2186-L2190"
+persid_typename_shown = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L547-L548"
+user_allowed = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/distributed/device_mesh.py#L75"
 encoding = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1532"
 
 [weights_only."torch-2.5.1"]
@@ -320,6 +326,8 @@ build_allowlist = false
 setitem_check = false
 persid_rejects = "int"
 persid_not_tuple = ""
+persid_typename_shown = "value"  # f"... but got {pid[0]}"
+user_allowed = []  # observed: empty after `import torch` (tests/test_profiles_oracle.py)
 encoding = "utf-8"
 opcodes = [
   "GLOBAL",
@@ -495,6 +503,8 @@ build_allowlist = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights
 setitem_check = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L315-L321"
 persid_rejects = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L370-L385"
 persid_not_tuple = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1794-L1795"
+persid_typename_shown = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L382-L384"
+user_allowed = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L86"
 encoding = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1317"
 
 [torch_name_mapping]

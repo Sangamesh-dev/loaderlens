@@ -156,6 +156,13 @@ WO_CASES: dict[str, tuple[bytes, dict[str, tuple[Effect, Outcome, str]]]] = {
             T8W: (NONE, BLOCKED, "GLOBAL torch.distributed.tensor.DTensor was not an allowed"),
         },
     ),
+    "registered_on_import": (  # 2.15.0: import torch -> device_mesh's add_safe_globals
+        P2 + g("torch.distributed._mesh_layout", "_FlatLayout") + b")\x81.",
+        {
+            T1: (SAFE, DONE, ""),
+            T8W: (NONE, BLOCKED, "GLOBAL torch.distributed._mesh_layout._FlatLayout was not"),
+        },
+    ),
     "newobj_allowlisted_class": (
         P2 + OD + b")\x81.",
         {

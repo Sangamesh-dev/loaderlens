@@ -26,6 +26,7 @@ class WeightsOnly:
     opcodes: frozenset[str]
     blocked_modules: frozenset[str]
     allowed: frozenset[str]
+    user_allowed: frozenset[str]  # add_safe_globals entries a fresh `import torch` has made
     dtensor_globals: frozenset[str]
     name_mapping: str  # "always" | "proto2"
     builtins_shown: str  # "stripped" | "full": how the unsupported-global message names builtins
@@ -34,6 +35,7 @@ class WeightsOnly:
     setitem_check: bool  # SETITEM(S) only on dict, OrderedDict, Counter
     persid_rejects: str  # "not_tuple_or_int" | "int" (2.5.1's inverted check)
     persid_not_tuple: str  # torch persistent_load's AssertionError message for a non-tuple id
+    persid_typename_shown: str  # "type" | "value": how the non-storage typename message shows it
     encoding: str  # SHORT_BINSTRING decoding: torch.load passes encoding="utf-8"
     import_mapping: dict[str, str]
     name_map: dict[tuple[str, str], tuple[str, str]]
@@ -74,6 +76,24 @@ def _returns(module: str, name: str) -> str:
         return "torch.Tensor"
     other = {"_codecs.encode": "builtins.bytes", "torch.serialization._get_layout": "torch.layout"}
     return other.get(full, full)
+
+
+def _cls(t: str) -> str:
+    """str() of the class at dotted path t, as the loader's f-string messages show it."""
+    return f"<class '{t.removeprefix('builtins.')}'>"
+
+
+def _show(v: Value) -> str:
+    """str() of a value in a loader message.
+
+    shortcut: exact for constants and classes; containers and call results are shown by type
+    only. Upgrade if a message needs their contents.
+    """
+    if v[0] == "const":
+        return str(v[1])
+    if v[0] == "global":
+        return _cls(f"{v[1]}.{v[2]}")
+    return f"<{_type(v)} object>"
 
 
 def _type(v: Value) -> str:
@@ -129,32 +149,36 @@ class _Walk:
             if cls == ("global", "torch.nn.parameter", "Parameter"):
                 self.call("torch.nn.parameter", "Parameter", "NEWOBJ")
                 self.stack.append(("obj", "torch.nn.parameter.Parameter"))
-            elif spec.newobj_allowlist and cls[0] == "global":
+            elif cls[0] == "global" and (
+                spec.newobj_allowlist or f"{cls[1]}.{cls[2]}" in spec.user_allowed
+            ):
                 self.call(str(cls[1]), str(cls[2]), "NEWOBJ")
                 self.stack.append(("obj", f"{cls[1]}.{cls[2]}"))
             else:
                 raise _Raise(
                     "UnpicklingError",
                     "Can only create new object for nn.Parameter or classes allowlisted via "
-                    f"`add_safe_globals` but got {_type(cls)}",
+                    f"`add_safe_globals` but got {_show(cls)}",
                 )
         elif name == "REDUCE":  # #L403-L419
             self.pop()  # args
             func = self.top()
             if func[0] != "global":
                 raise _Raise(
-                    "UnpicklingError", f"Trying to call reduce for unrecognized function {func[0]}"
+                    "UnpicklingError",
+                    f"Trying to call reduce for unrecognized function {_show(func)}",
                 )
             self.call(str(func[1]), str(func[2]), "REDUCE")
             self.stack[-1] = ("obj", _returns(str(func[1]), str(func[2])))
         elif name == "BUILD":  # #L420-L460
             self.pop()  # state
             t = _type(self.top())
-            if t not in BUILT_IN_BRANCHES and not (spec.build_allowlist and t in spec.allowed):
+            ok = (spec.build_allowlist and t in spec.allowed) or t in spec.user_allowed
+            if t not in BUILT_IN_BRANCHES and not ok:
                 raise _Raise(
                     "UnpicklingError",
                     "Can only build Tensor, Parameter, OrderedDict or types allowlisted via "
-                    f"`add_safe_globals`, but got {t}",
+                    f"`add_safe_globals`, but got {_cls(t)}",
                 )
             if t in NO_DICT:
                 raise _Unanalyzable(f"BUILD on {t}: raises unless the state is empty")
@@ -165,7 +189,7 @@ class _Walk:
             t = _type(self.top())
             if t != "builtins.list":
                 verb = "append to" if name == "APPEND" else "extend"
-                raise _Raise("UnpicklingError", f"Can only {verb} lists, but got {t}")
+                raise _Raise("UnpicklingError", f"Can only {verb} lists, but got {_cls(t)}")
         elif name in ("SETITEM", "SETITEMS"):  # #L478-L486
             if name == "SETITEM":
                 self.pop(), self.pop()
@@ -177,7 +201,7 @@ class _Walk:
                     raise _Raise(
                         "UnpicklingError",
                         f"Can only {name} for dict, collections.OrderedDict, "
-                        f"collections.Counter, but got {t}",
+                        f"collections.Counter, but got {_cls(t)}",
                     )
                 raise _Unanalyzable(f"{name} on a {t.rpartition('.')[2]}: no target check")
         elif name == "MARK":
@@ -243,7 +267,7 @@ class _Walk:
                 "UnpicklingError",
                 f"Trying to load unsupported GLOBAL {full} whose module {module} is blocked.",
             )
-        if full in spec.allowed:
+        if full in spec.allowed or full in spec.user_allowed:
             self.stack.append(("global", module, name))
             return
         if full in spec.dtensor_globals:
@@ -267,7 +291,8 @@ class _Walk:
             spec.persid_rejects == "int" and is_int
         ):
             raise _Raise(
-                "UnpicklingError", f"persistent_load id must be tuple or int, but got {_type(pid)}"
+                "UnpicklingError",
+                f"persistent_load id must be tuple or int, but got {_cls(_type(pid))}",
             )
         items = pid[1] if is_tuple else ()
         assert isinstance(items, tuple)
@@ -279,7 +304,10 @@ class _Walk:
             if typename != "storage":
                 raise _Raise(
                     "UnpicklingError",
-                    f"Only persistent_load of storage is allowed, but got {_type(first)}",
+                    "Only persistent_load of storage is allowed, but got "
+                    + (
+                        _cls(_type(first)) if spec.persid_typename_shown == "type" else _show(first)
+                    ),
                 )
         self.call("persistent_load", "", "BINPERSID")
         if not is_tuple:  # serialization.py persistent_load: a tuple id only
