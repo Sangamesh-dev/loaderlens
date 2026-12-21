@@ -1,0 +1,250 @@
+"""Loader profiles (PLAN Task 5): one LoaderProfile per docs/LOADER_MATRIX.md row x version x
+mode, read from the cited data/profiles.toml, and evaluate(), which turns a container's decoded
+streams into the (effect, outcome) that profile's loader reaches (ADR 0001, amended).
+
+Only effects before the loader's raise count. A pickle-machine profile runs the VM in its
+flavour; a weights-only profile runs the model of torch's weights-only VM. P1 (pandas) adds a
+second, pure-Python pass when pass 1 may raise one of its retry types; when that cannot be
+decided statically, both branches are returned and evaluate() reports the worse.
+"""
+
+import functools
+import tomllib
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from loaderlens.containers import PickleStream, TorchZip
+from loaderlens.decoder import DecodeResult, StopReason
+from loaderlens.resolver import CallableClass, ResolvedCallable, classify_name, resolve
+from loaderlens.verdict import Effect, Outcome, ProfileVerdict, severity
+from loaderlens.vm import CallEffect, Limits, VMResult, run_streams
+from loaderlens.weights_only import WeightsOnly
+from loaderlens.weights_only import run as run_weights_only
+
+DATA = Path(__file__).with_name("data") / "profiles.toml"
+_IDENTITY = {"key", "row", "version", "mode", "sources"}
+_HARMFUL = (CallableClass.DIRECT_SINK, CallableClass.KNOWN_GADGET)
+_NO_PERSISTENT_LOAD = (
+    "UnpicklingError: A load persistent id instruction was encountered, "
+    "but no persistent_load function was specified."
+)
+
+
+@dataclass(frozen=True)
+class LoaderProfile:
+    key: str
+    row: str
+    version: str
+    mode: str
+    container: str  # "torch_zip" | "raw"
+    machine: str  # "weights_only" | "pickle"
+    persistent_load: str  # "torch_storage": torch's own storage reader | "none": none is set
+    sources: dict[str, str]
+    toml_fields: frozenset[str]
+    torchscript: str | None = None  # "raise" | "jit_load"
+    passes: tuple[str, ...] = ()  # VM flavours, in order
+    retry_on: tuple[str, ...] = ()  # exception types that start the next pass
+    remap: dict[tuple[str, str], tuple[str, str]] | None = None  # pass 2 find_class rewrite
+    weights_only: WeightsOnly | None = None
+
+    def fields(self) -> set[str]:
+        return set(self.toml_fields)
+
+
+@dataclass(frozen=True)
+class Branch:
+    effect: Effect
+    outcome: Outcome
+    notes: tuple[str, ...]
+    callables: tuple[ResolvedCallable, ...]  # the effects that run before the outcome
+
+
+def _pairs(rows: list[list[str]]) -> dict[tuple[str, str], tuple[str, str]]:
+    return {(a, b): (c, d) for a, b, c, d in rows}
+
+
+@functools.cache
+def load_profiles() -> dict[str, LoaderProfile]:
+    doc = tomllib.loads(DATA.read_text(encoding="utf-8"))
+    mapping = doc["torch_name_mapping"]
+    specs = {
+        name: WeightsOnly(
+            name=name,
+            opcodes=frozenset(t["opcodes"]),
+            blocked_modules=frozenset(t["blocked_modules"]),
+            allowed=frozenset(t["allowed_globals"]),
+            dtensor_globals=frozenset(t["dtensor_globals"]),
+            name_mapping=t["name_mapping"],
+            builtins_shown=t["builtins_shown"],
+            newobj_allowlist=t["newobj_allowlist"],
+            build_allowlist=t["build_allowlist"],
+            setitem_check=t["setitem_check"],
+            persid_rejects=t["persid_rejects"],
+            persid_not_tuple=t["persid_not_tuple"],
+            encoding=t["encoding"],
+            import_mapping=mapping["import_mapping"],
+            name_map=_pairs(mapping["name_mapping"]),
+            sources=t["sources"],
+            toml_fields=frozenset(t) - {"sources"},
+        )
+        for name, t in doc["weights_only"].items()
+    }
+    out = {}
+    for p in doc["profile"]:
+        remap = doc["remap"][p["remap"]]["map"] if "remap" in p else None
+        out[p["key"]] = LoaderProfile(
+            key=p["key"],
+            row=p["row"],
+            version=p["version"],
+            mode=p["mode"],
+            container=p["container"],
+            machine=p["machine"],
+            persistent_load=p["persistent_load"],
+            sources=p["sources"],
+            toml_fields=frozenset(p) - _IDENTITY,
+            torchscript=p.get("torchscript"),
+            passes=tuple(p.get("passes", ())),
+            retry_on=tuple(p.get("retry_on", ())),
+            remap=_pairs(remap) if remap else None,
+            weights_only=specs[p["weights_only"]] if "weights_only" in p else None,
+        )
+    return out
+
+
+def _effect(callables: tuple[ResolvedCallable, ...]) -> Effect:
+    classes = {c.cls for c in callables}
+    if classes & set(_HARMFUL):
+        return Effect.SINK
+    if CallableClass.UNKNOWN in classes:
+        return Effect.UNKNOWN_CALLABLE
+    return Effect.SAFE_ONLY if classes else Effect.NONE
+
+
+def _branch(callables: tuple[ResolvedCallable, ...], end: str, notes: tuple[str, ...]) -> Branch:
+    effect = _effect(callables)
+    if end == "unanalyzable":
+        outcome = Outcome.UNANALYZABLE
+    elif end == "raise":  # blocked: nothing outside the allowlist ran before the raise
+        safe = effect in (Effect.NONE, Effect.SAFE_ONLY)
+        outcome = Outcome.BLOCKED_BY_LOADER if safe else Outcome.RAISES_AFTER_EFFECTS
+    else:
+        outcome = Outcome.COMPLETES
+    return Branch(effect, outcome, notes, callables)
+
+
+def _weights_only(profile: LoaderProfile, results: list[DecodeResult]) -> Branch:
+    spec = profile.weights_only
+    assert spec is not None and len(results) == 1  # torch reads one data.pkl
+    run = run_weights_only(spec, results[0])
+    callables = []
+    for module, name, via, pos in run.calls:
+        effect = CallEffect(module, name, via, pos, None, 0, 1)  # type: ignore[arg-type]
+        cls, source = classify_name(module, name)
+        if module == "persistent_load":
+            cls, source = CallableClass.ALLOWLISTED, profile.sources["persistent_load"]
+        elif cls not in _HARMFUL:  # it passed the loader's own allowlist
+            cls, source = CallableClass.ALLOWLISTED, spec.sources["allowed_globals"]
+        callables.append(ResolvedCallable(effect, module, name, cls, source))
+    if run.unanalyzable:
+        return _branch(tuple(callables), "unanalyzable", (run.unanalyzable,))
+    if run.raised:
+        exc, message, _ = run.raised
+        return _branch(tuple(callables), "raise", (f"{exc}: {message}",))
+    return _branch(tuple(callables), "complete", ())
+
+
+def _classified(profile: LoaderProfile, effects: tuple[CallEffect, ...]) -> list[ResolvedCallable]:
+    out = []
+    for r in resolve(effects):
+        if r.module == "persistent_load" and profile.persistent_load == "torch_storage":
+            r = replace(r, cls=CallableClass.ALLOWLISTED, source=profile.sources["persistent_load"])
+        out.append(r)
+    return out
+
+
+def _end(
+    profile: LoaderProfile, flavour: str, res: VMResult, callables: list[ResolvedCallable]
+) -> tuple[tuple[ResolvedCallable, ...], str, tuple[str, ...], bool]:
+    """(callables before the end, "complete"|"raise"|"unanalyzable", notes, may be a retry type)"""
+    if profile.persistent_load == "none":
+        for i, c in enumerate(callables):
+            if c.module == "persistent_load":  # C _pickle: no persistent_load set
+                return tuple(callables[:i]), "raise", (_NO_PERSISTENT_LOAD,), False
+    if res.stop is None:
+        return tuple(callables), "complete", (), False
+    if res.stop is StopReason.MALFORMED:  # the real unpickler raises; its type is not modelled
+        return tuple(callables), "raise", (f"{flavour} raises: {res.error}",), True
+    return tuple(callables), "unanalyzable", (f"{res.stop.name}: {res.error}",), False
+
+
+def _pass(
+    profile: LoaderProfile, results: list[DecodeResult], n: int
+) -> tuple[VMResult, list[ResolvedCallable]]:
+    res = run_streams(results, profile.passes[n], Limits())  # type: ignore[arg-type]
+    effects = res.effects
+    if n:
+        remap = profile.remap or {}
+        moved = [remap.get((e.module, e.name), (e.module, e.name)) for e in effects]
+        effects = tuple(
+            replace(e, module=m, name=nm, pass_no=n + 1)
+            for e, (m, nm) in zip(effects, moved, strict=True)
+        )
+    return res, _classified(profile, effects)
+
+
+def _pickle(profile: LoaderProfile, results: list[DecodeResult]) -> list[Branch]:
+    res1, c1 = _pass(profile, results, 0)
+    before1, end1, notes1, retryable = _end(profile, profile.passes[0], res1, c1)
+    out = [_branch(before1, end1, notes1)]
+    if len(profile.passes) < 2 or end1 == "unanalyzable":
+        return out
+    remap = profile.remap or {}
+    undecidable = [
+        f"{g.module}.{g.name}"
+        for g in res1.globals
+        if classify_name(g.module, g.name)[0] is CallableClass.UNKNOWN
+        or (g.module, g.name) in remap
+    ]
+    if not (end1 == "raise" and retryable) and not undecidable:
+        return out
+    why = (
+        f"pass 1 may raise one of {', '.join(profile.retry_on)}"
+        if end1 == "raise"
+        else f"stage-1 resolution undecidable: {', '.join(undecidable)}"
+    )
+    res2, c2 = _pass(profile, results, 1)
+    before2, end2, notes2, _ = _end(profile, profile.passes[1], res2, c2)
+    retried = before1 if end1 == "raise" else tuple(c1)  # an import may fail at any lookup
+    out.append(_branch(retried + before2, end2, (f"retry ({why})", *notes2)))
+    return out
+
+
+def branches(
+    profile: LoaderProfile, container: TorchZip | PickleStream, decode_results: list[DecodeResult]
+) -> list[Branch]:
+    """Every way this profile's loader can go on these streams (one, or two for P1)."""
+    if profile.container == "torch_zip":
+        if not isinstance(container, TorchZip):
+            raise ValueError(f"{profile.key} reads a torch zip")
+        if container.is_torchscript:
+            if profile.torchscript == "raise":
+                note = "RuntimeError: Cannot use ``weights_only=True`` with TorchScript archives"
+                return [_branch((), "raise", (note,))]
+            return [_branch((), "unanalyzable", ("dispatched to torch.jit.load: not modelled",))]
+    if profile.machine == "weights_only":
+        return [_weights_only(profile, decode_results)]
+    return _pickle(profile, decode_results)
+
+
+def evaluate(
+    profile: LoaderProfile, container: TorchZip | PickleStream, decode_results: list[DecodeResult]
+) -> ProfileVerdict:
+    bs = branches(profile, container, decode_results)
+    worst = max(bs, key=lambda b: severity(b.effect, b.outcome))  # the first, on a tie
+    notes = worst.notes
+    if len(bs) > 1:
+        others = [f"other branch: {b.effect.value}/{b.outcome.value}" for b in bs if b is not worst]
+        notes = (*notes, *others)
+    return ProfileVerdict(
+        profile.key, profile.row, profile.version, profile.mode, worst.effect, worst.outcome, notes
+    )
