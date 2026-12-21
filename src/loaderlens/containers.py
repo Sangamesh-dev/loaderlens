@@ -73,8 +73,10 @@ def _torch_layout(infos: list[zipfile.ZipInfo]) -> tuple[zipfile.ZipInfo, bool]:
         # torch picks one by miniz's binary search: the first or the second duplicate, by layout
         names_found = [i.orig_filename for i in data_pkl]
         raise ContainerError(f"ambiguous, several data.pkl records: {names_found}")
-    # matrix: T2 _is_torchscript_zip -- exact, case-sensitive "constants.pkl" under the prefix
-    return data_pkl[0], "constants.pkl" in rest
+    # matrix: T2 _is_torchscript_zip -- exact, case-sensitive "constants.pkl" under the prefix.
+    # torch's record list ends a name at its first NUL (observed: constants_nul_suffix), while
+    # the data.pkl lookup above uses the whole name (observed: nul_in_name)
+    return data_pkl[0], "constants.pkl" in (r.partition("\x00")[0] for r in rest)
 
 
 def open_torch_zip(path: Path, *, max_member_bytes: int = MAX_MEMBER_BYTES) -> TorchZip:
