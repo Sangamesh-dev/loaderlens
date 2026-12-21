@@ -45,7 +45,7 @@ from test_vm_oracle import REAL, covers
 from loaderlens.containers import PickleStream, open_torch_zip
 from loaderlens.decoder import decode
 from loaderlens.profiles import branches, evaluate, load_profiles
-from loaderlens.verdict import Outcome
+from loaderlens.verdict import Effect, Outcome
 from loaderlens.vm import Limits, run_streams
 
 pytestmark = pytest.mark.oracle
@@ -295,6 +295,24 @@ def _pass2_class() -> Any:
     return Pass2
 
 
+def _read_pickle(path: Path, monkeypatch: pytest.MonkeyPatch) -> str | None:
+    """pandas.read_pickle with both unpicklers recorded (_Pass1.runs): None, or 'Type: message'."""
+    pd = pytest.importorskip("pandas")
+    if pd.__version__ != "3.1.2":
+        pytest.skip(f"no profile for pandas {pd.__version__}")
+    import pandas.io.pickle as pp
+    from pandas.compat import pickle_compat
+
+    _Pass1.runs = []
+    monkeypatch.setattr(pp, "pickle", types.SimpleNamespace(load=lambda f: _Pass1(f).load()))
+    monkeypatch.setattr(pickle_compat, "Unpickler", _pass2_class())
+    try:
+        pd.read_pickle(path)
+    except Exception as e:  # the outcome is compared, not swallowed
+        return f"{type(e).__name__}: {e}"
+    return None
+
+
 P1_CASES = {
     "global_open": WO_CASES["global_open"][0],
     "stack_global": WO_CASES["stack_global"][0],
@@ -314,20 +332,11 @@ def test_p1_matches_real_pandas_read_pickle(
     pd = pytest.importorskip("pandas")
     if pd.__version__ != "3.1.2":
         pytest.skip(f"no profile for pandas {pd.__version__}")
-    import pandas.io.pickle as pp
-    from pandas.compat import pickle_compat
 
     data = P1_CASES[case]
     path = tmp_path / "x.pkl"
     path.write_bytes(data)
-    _Pass1.runs = []
-    monkeypatch.setattr(pp, "pickle", types.SimpleNamespace(load=lambda f: _Pass1(f).load()))
-    monkeypatch.setattr(pickle_compat, "Unpickler", _pass2_class())
-    try:
-        pd.read_pickle(path)
-        real: str | None = None
-    except Exception as e:  # the outcome is compared, not swallowed
-        real = f"{type(e).__name__}: {e}"
+    real = _read_pickle(path, monkeypatch)
     ran_pass2 = len(_Pass1.runs) == 2
     bs = branches(load_profiles()[P1], PickleStream(str(path), None, data), [decode(data)])
     retried = [b for b in bs if b.notes[:1] and b.notes[0].startswith("retry")]
@@ -337,3 +346,43 @@ def test_p1_matches_real_pandas_read_pickle(
     called = set().union(*(_called(r.rec.events, r.rec.lookups) for r in _Pass1.runs))
     ours = {f"{c.module}.{c.name}" for c in match.callables if c.effect.via == "REDUCE"}
     assert called == {x for x in ours if "<" not in x}, (case, called, ours)
+
+
+# --- A4: the false-positive gate ----------------------------------------------------------------
+
+
+def test_benign_models_are_clean_under_every_profile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every benign model, every profile this venv's loaders back: no effect outside the loader's
+    own allowlist, and BLOCKED_BY_LOADER only where the real loader raises too."""
+    torch = _torch()
+    wo, pk = _keys()
+    profiles = load_profiles()
+    clean = {Effect.NONE, Effect.SAFE_ONLY}
+    rows = []
+    for name, obj in benign_objects().items():
+        path = tmp_path / f"{name}.pt"
+        torch.save(obj, path)
+        z = open_torch_zip(path)
+        raw = path.read_bytes()
+        real = {
+            wo: _load(path, weights_only=True),
+            pk: _load(path, weights_only=False, pickle_module=_record_module()),
+            P1: _read_pickle(path, monkeypatch),
+        }
+        for key in (wo, pk, P1):
+            if key == P1:
+                v = evaluate(profiles[key], PickleStream(str(path), None, raw), [decode(raw)])
+            else:
+                v = evaluate(profiles[key], z, [decode(z.stream.data)])
+            rows.append(f"{name:16} {key:30} {v.effect.value:16} {v.outcome.value}")
+            assert v.effect in clean, (name, key, v)
+            assert v.outcome in (Outcome.COMPLETES, Outcome.BLOCKED_BY_LOADER), (name, key, v)
+            assert (v.outcome is Outcome.COMPLETES) == (real[key] is None), (
+                name,
+                key,
+                v,
+                real[key],
+            )
+    print("\n" + "\n".join(rows))
