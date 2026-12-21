@@ -111,7 +111,7 @@ def storage_id(
         and type(location[1]) in (str, bytes)
         and numel[0] == "const"
         and type(numel[1]) is int
-        and numel[1] >= 0  # type: ignore[operator]
+        and numel[1] >= 0
     ):
         return False, None
     if f"data/{key[1]}".lower() not in records:

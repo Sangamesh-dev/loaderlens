@@ -195,7 +195,8 @@ def _classified(
     profile: LoaderProfile, effects: tuple[CallEffect, ...], records: frozenset[str]
 ) -> tuple[list[ResolvedCallable], tuple[int, str] | None]:
     """The resolved effects, and (index, note) of the first certain raise in torch's reader."""
-    out, raised = [], None
+    out: list[ResolvedCallable] = []
+    raised: tuple[int, str] | None = None
     reader = profile.storage_reader
     for r in resolve(effects):
         if r.module == "persistent_load" and reader:
