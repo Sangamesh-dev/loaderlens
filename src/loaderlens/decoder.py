@@ -9,6 +9,7 @@ exactly as CPython's pure-Python pickle._Unpickler reads them (Lib/pickle.py at 
 import io
 import pickletools
 import struct
+import sys
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -105,6 +106,8 @@ def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, boo
         return _decode(_read(f, n, name), "utf-8", name, "surrogatepass"), False
     if name == "BINUNICODE8":
         (n,) = struct.unpack("<Q", _read(f, 8, name))
+        if n > sys.maxsize:  # pickle.py L1415: UnpicklingError, before any read
+            raise _Stop(StopReason.MALFORMED, f"{name}: length {n} exceeds sys.maxsize")
         return _decode(_read(f, n, name), "utf-8", name, "surrogatepass"), False
     if name == "UNICODE":  # pickle.py L1401: str(self.readline()[:-1], 'raw-unicode-escape')
         return _decode(_line(f, name)[:-1], "raw-unicode-escape", name), False

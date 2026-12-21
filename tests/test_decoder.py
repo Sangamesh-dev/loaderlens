@@ -175,3 +175,11 @@ def test_op_budget_stop_reason() -> None:
 def test_trailing_bytes_after_stop_are_ignored() -> None:
     r = decode(b"N.cbuiltins\nlen\n.")
     assert r.stop_reason is StopReason.STOP and [o.name for o in r.ops] == ["NONE", "STOP"]
+
+
+@pytest.mark.parametrize("op", [b"\x8d", b"\x8e", b"\x96"])  # BINUNICODE8, BINBYTES8, BYTEARRAY8
+def test_length_beyond_maxsize_is_malformed_not_a_crash(op: bytes) -> None:
+    # pickle.py L1415 load_binunicode8 raises UnpicklingError for len > sys.maxsize
+    r = decode(b"\x80\x05" + op + (2**64 - 1).to_bytes(8, "little") + b"abc")
+    assert r.stop_reason is StopReason.MALFORMED
+    assert [o.name for o in r.ops] == ["PROTO"]

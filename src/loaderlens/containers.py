@@ -7,8 +7,12 @@ from pathlib import Path
 
 TORCH_ZIP_MAGIC = b"PK\x03\x04"
 MAX_MEMBER_BYTES = 512 * 2**20
-# Everything zipfile raises on hostile member data (encrypted, bad codec, corrupt stream).
-_ZIP_ERRORS = (zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError, OSError)
+# Everything zipfile raises on hostile data (encrypted, bad codec, corrupt stream, a name flagged
+# UTF-8 that is not).
+_ZIP_ERRORS = (
+    zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError, OSError,
+    UnicodeDecodeError,
+)
 
 
 class NotTorchZip(Exception):
@@ -81,6 +85,11 @@ def open_torch_zip(path: Path, *, max_member_bytes: int = MAX_MEMBER_BYTES) -> T
         with zipfile.ZipFile(path) as z:
             infos = z.infolist()
             info, is_torchscript = _torch_layout(infos)
+            # a central directory that is not where the end record says: refuse
+            # (ADR 0006)
+            stated = zipfile._EndRecData(z.fp)[zipfile._ECD_OFFSET]  # type: ignore[attr-defined]
+            if z.start_dir != stated:
+                raise ContainerError(f"central directory at {z.start_dir}, end record: {stated}")
             if info.file_size > max_member_bytes:  # zipfile stops at this size and CRC-checks it
                 raise ContainerError(f"{info.orig_filename} too large ({info.file_size} bytes)")
             data = z.read(info)  # by ZipInfo, not name: stored names may collide once rewritten
