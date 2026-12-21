@@ -96,8 +96,10 @@ def _returns(
             return None
         # __import__("a.b") returns the top package a; import_module("a.b") returns a.b
         return (target.partition(".")[0] if key == "builtins.__import__" else target), ""
-    if key == "builtins.getattr" and len(args) == 2 and isinstance(args[1], str):
+    if key == "builtins.getattr" and len(args) == 2:
         obj, attr = args
+        if not isinstance(attr, str):
+            return None
         if isinstance(obj, GlobalRef):
             return normalize(obj.module, f"{obj.name}.{attr}")
         if isinstance(obj, CallResult):
