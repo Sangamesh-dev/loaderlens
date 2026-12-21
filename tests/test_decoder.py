@@ -183,3 +183,8 @@ def test_length_beyond_maxsize_is_malformed_not_a_crash(op: bytes) -> None:
     r = decode(b"\x80\x05" + op + (2**64 - 1).to_bytes(8, "little") + b"abc")
     assert r.stop_reason is StopReason.MALFORMED
     assert [o.name for o in r.ops] == ["PROTO"]
+
+
+def test_decode_result_carries_the_stream_size() -> None:
+    # the VM needs it: C _pickle reads a FRAME's bytes even past STOP (tests/test_vm.py)
+    assert decode(b"N.xyz").size == 5 and decode(b"").size == 0

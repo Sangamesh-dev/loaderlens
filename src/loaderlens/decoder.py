@@ -27,6 +27,9 @@ class StopReason(StrEnum):
     UNSUPPORTED_PROTOCOL = "UNSUPPORTED_PROTOCOL"
     BUFFER_OPCODE = "BUFFER_OPCODE"
     INVALID_OPCODE = "INVALID_OPCODE"
+    # set by the VM (vm.py), never by decode()
+    LIMIT_EXCEEDED = "LIMIT_EXCEEDED"
+    UNMODELLED_OPCODE = "UNMODELLED_OPCODE"
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,7 @@ class DecodeResult:
     ops: tuple[Op, ...]  # kept whatever the stop reason
     stop_reason: StopReason
     error: str | None
+    size: int  # len(data): C _pickle reads FRAME bytes even past STOP
 
     @property
     def complete(self) -> bool:
@@ -135,7 +139,7 @@ def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult:
     f = io.BytesIO(data)
 
     def stop(reason: StopReason, error: str | None) -> DecodeResult:
-        return DecodeResult(tuple(ops), reason, error)
+        return DecodeResult(tuple(ops), reason, error, len(data))
 
     while True:
         pos = f.tell()
