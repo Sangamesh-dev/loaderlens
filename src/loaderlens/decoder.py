@@ -124,13 +124,21 @@ def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, boo
         return struct.unpack("<I", _read(f, 4, name))[0], False
     if info.arg is None:
         return None, False
+    start = f.tell()
     try:
-        return info.arg.reader(f), False
+        arg = info.arg.reader(f)
     except Exception as e:  # pickletools readers raise ValueError and friends on bad input
         msg = str(e)
         hit = any(h in msg for h in _TRUNCATION_HINTS)
         reason = StopReason.TRUNCATED if hit else StopReason.MALFORMED
         raise _Stop(reason, f"{name}: {type(e).__name__}: {msg}") from e
+    if name in ("INT", "LONG"):
+        # pickletools reads base 10; pickle.py reads int(text, 0), which rejects "010", while
+        # _pickle.c INT reads it as octal 8: no value is right, so refuse (tests/test_decoder.py)
+        digits = f.getvalue()[start : f.tell()].strip().lstrip(b"+-").rstrip(b"L")
+        if digits.startswith(b"0") and arg and not (name == "INT" and digits == b"01"):
+            raise _Stop(StopReason.MALFORMED, f"{name}: leading zero in {digits!r}")
+    return arg, False
 
 
 def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult:

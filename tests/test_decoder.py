@@ -188,3 +188,38 @@ def test_length_beyond_maxsize_is_malformed_not_a_crash(op: bytes) -> None:
 def test_decode_result_carries_the_stream_size() -> None:
     # the VM needs it: C _pickle reads a FRAME's bytes even past STOP (tests/test_vm.py)
     assert decode(b"N.xyz").size == 5 and decode(b"").size == 0
+
+
+# INT/LONG literals: pickle.py parses int(text, 0); _pickle.c uses strtol(text, 0) for INT (so
+# "010" is octal 8) and int(text, 0) for LONG. Observed 2026-12-21 (Python 3.12.10):
+#   literal   py          c            ours
+#   0x10      16          16           MALFORMED (fail-closed: base prefixes not modelled)
+#   -0x1      -1          -1           MALFORMED
+#   0b11/0o17 3/15        3/15         MALFORMED
+#   010       ValueError  8            MALFORMED (was 10: a value neither loader produces)
+#   -010      ValueError  -8           MALFORMED
+#   010L      ValueError  ValueError   MALFORMED
+#   000, 0_0  0           0            0
+INT_DIFFERS = {b"I0x10\n.", b"I-0x1\n.", b"I0b11\n.", b"I0o17\n.", b"L0x10L\n."}
+LEADING_ZERO = {b"I010\n.", b"I-010\n.", b"L010L\n.", b"I0_1\n."}
+
+
+@pytest.mark.parametrize("data", sorted(INT_DIFFERS | LEADING_ZERO))
+def test_int_literals_the_loaders_read_differently_stop_malformed(data: bytes) -> None:
+    r = decode(data)
+    assert (r.stop_reason, len(r.ops)) == (StopReason.MALFORMED, 0)
+
+
+@pytest.mark.parametrize(
+    ("data", "value"),
+    [
+        (b"I000\n.", 0),
+        (b"I0_0\n.", 0),
+        (b"I1_0\n.", 10),
+        (b"I 5\n.", 5),
+        (b"I00\n.", False),
+        (b"L0L\n.", 0),
+    ],
+)
+def test_int_literals_both_loaders_agree_on(data: bytes, value: object) -> None:
+    assert decode(data).ops[0].arg == value

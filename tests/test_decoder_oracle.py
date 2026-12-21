@@ -163,3 +163,30 @@ def test_memo_indices_predict_real_lookup(tmp_path: Path, case: str, unpickler: 
     data = _sg(*MEMO_CASES[case], marker)
     _, outcome = _real(PY if unpickler == "py" else C, data)
     assert (outcome == "ok" and marker.exists()) == _predict(data), outcome
+
+
+# What each unpickler makes of INT/LONG literal forms our decoder refuses (tests/test_decoder.py
+# INT_DIFFERS / LEADING_ZERO). Pure int literals: nothing is resolved or called.
+INT_OBSERVED = {
+    b"I0x10\n.": (16, 16),
+    b"I-0x1\n.": (-1, -1),
+    b"I0b11\n.": (3, 3),
+    b"I0o17\n.": (15, 15),
+    b"L0x10L\n.": (16, 16),
+    b"I010\n.": ("ValueError", 8),  # _pickle.c INT: strtol base 0 reads octal
+    b"I-010\n.": ("ValueError", -8),
+    b"L010L\n.": ("ValueError", "ValueError"),
+    b"I0_1\n.": ("ValueError", "ValueError"),
+}
+
+
+@pytest.mark.parametrize("data", sorted(INT_OBSERVED))
+def test_int_literal_forms_observed(data: bytes) -> None:
+    seen = []
+    for cls in (pickle._Unpickler, _pickle.Unpickler):  # type: ignore[attr-defined]
+        try:
+            seen.append(cls(io.BytesIO(data)).load())
+        except Exception as e:  # the outcome is asserted on
+            seen.append(type(e).__name__)
+    assert tuple(seen) == INT_OBSERVED[data]
+    assert decode(data).stop_reason is StopReason.MALFORMED  # ours: fail-closed
