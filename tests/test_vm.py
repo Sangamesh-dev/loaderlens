@@ -297,7 +297,7 @@ def test_caps_stop_with_limit_exceeded(
 
 
 def test_default_limits() -> None:
-    assert Limits() == Limits(100_000, 100_000, 10_000, 1_000, 10_000)
+    assert Limits() == Limits(100_000, 100_000, 10_000, 1_000, 10_000, 1_000_000)
 
 
 # --- streams --------------------------------------------------------------------------------
@@ -327,3 +327,87 @@ def test_a_stop_ends_every_later_stream() -> None:
 def test_every_opcode_is_modelled_or_listed() -> None:
     names = {op.name for op in pickletools.opcodes}
     assert MODELLED | NOT_MODELLED == names and not MODELLED & NOT_MODELLED
+
+
+# --- hashing dict keys and set items (an object's __hash__ / __eq__ is code it chose) -------
+
+K, L = g("mod", "K"), g("mod", "L")
+HK, HL, EK, EL = ("mod", "K", "HASH"), ("mod", "L", "HASH"), ("mod", "K", "EQ"), ("mod", "L", "EQ")
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (P2 + b"(" + K + b"I1\nd.", [HK]),  # DICT
+        (P2 + b"}" + K + b"I1\ns.", [HK]),  # SETITEM on a dict
+        (P2 + b"}(" + K + b"I1\nu.", [HK]),  # SETITEMS on a dict
+        (P4 + b"\x8f(" + K + b"\x90.", [HK]),  # ADDITEMS on a set
+        (P4 + b"(" + K + b"\x91.", [HK]),  # FROZENSET
+        (P2 + b"(" + K + b"\x85I1\nd.", [HK]),  # a tuple key hashes its items
+        (
+            P2 + b"}" + g("mod", "fn") + b")RI1\ns.",
+            [("mod", "fn", "REDUCE"), ("<result of #0>", "", "HASH")],
+        ),
+        (
+            P2 + b"}" + g("mod", "Cls") + b")\x81I1\ns.",
+            [("mod", "Cls", "NEWOBJ"), ("mod", "Cls", "HASH")],
+        ),
+        (P2 + b"(I1\nI2\nd.", []),  # constants run no code
+    ],
+)
+def test_object_keys_are_hashed(data: bytes, expected: list[tuple[str, str, str]]) -> None:
+    for flavour in FLAVOURS:
+        r = vm(data, flavour)
+        assert (calls(r), r.stop) == (expected, None), flavour
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (P2 + b"(" + K + b"I1\n" + L + b"I2\nd.", [HK, HL, EK, EL]),  # K.__eq__(L), L.__eq__(K)
+        (P2 + b"(I0\nI1\n" + K + b"I2\nd.", [HK, EK]),  # 0.__eq__(K) defers to K
+        (P2 + b"(" + K + b"I1\nI0\nI2\nd.", [HK, EK]),
+        (P2 + b"(" + K + b"q\x00I1\nh\x00I2\nd.", [HK, HK]),  # the same object: identity, no __eq__
+        (P2 + b"(" + K + b"\x85I1\n" + L + b"\x85I2\nd.", [HK, HL, EK, EL]),  # tuples: item by item
+        (P2 + b"(I1\n" + K + b"\x86I1\nI2\n" + L + b"\x86I2\nd.", [HK, HL]),  # 1 != 2 ends it
+        (P4 + b"\x8f(" + K + L + b"\x90.", [HK, HL, EK, EL]),
+    ],
+)
+def test_colliding_keys_are_compared(data: bytes, expected: list[tuple[str, str, str]]) -> None:
+    # an object chooses its own hash, so any earlier key may collide with it
+    for flavour in FLAVOURS:
+        r = vm(data, flavour)
+        assert (calls(r), r.stop) == (expected, None), flavour
+
+
+def test_unhashable_item_in_a_tuple_key_raises_after_earlier_hashes() -> None:
+    r = vm(P2 + b"(" + K + b"]\x86I1\nd.")
+    assert (calls(r), r.stop) == ([HK], StopReason.MALFORMED)
+
+
+@pytest.mark.parametrize(
+    "data", [P2 + b"(" + K + b"I1\n" + L + b"d.", P2 + b"}(" + K + b"I1\n" + L + b"u."]
+)
+def test_odd_items_per_flavour(data: bytes) -> None:
+    py = vm(data, "py_unpickler")  # pickle.py inserts the whole pairs, then hits IndexError
+    assert (calls(py), py.stop) == ([HK], StopReason.MALFORMED)
+    c = vm(data, "c_pickle")  # _pickle.c checks the count first
+    assert (calls(c), c.stop) == ([], StopReason.MALFORMED)
+
+
+def test_frozenset_keys_holding_objects_are_unmodelled() -> None:
+    # frozenset == frozenset runs a subset check: how often each item's __eq__ runs is not modelled
+    r = vm(P4 + b"((" + K + b"\x91I1\n(" + L + b"\x91I2\nd.")
+    assert (calls(r), r.stop) == ([HK, HL], StopReason.UNMODELLED_OPCODE)
+
+
+def test_build_with_object_keys_in_its_state_is_unmodelled() -> None:
+    # without __setstate__ the loader re-inserts each state key into the instance __dict__
+    r = vm(P2 + g("mod", "Cls") + b")\x81(" + K + b"I1\ndb.")
+    assert calls(r) == [("mod", "Cls", "NEWOBJ"), HK, ("mod", "Cls", "BUILD")]
+    assert r.stop is StopReason.UNMODELLED_OPCODE
+
+
+def test_comparisons_are_capped() -> None:
+    r = vm(P4 + b"\x8f(" + K * 5 + b"\x90.", limits=Limits(max_compares=3))
+    assert r.stop is StopReason.LIMIT_EXCEEDED

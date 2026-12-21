@@ -9,7 +9,7 @@ recorder oracle in tests/test_vm_oracle.py.
 import pickletools
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from loaderlens.decoder import DecodeResult, Op, StopReason
@@ -30,6 +30,8 @@ Via = Literal[
     "SETITEM",
     "SETITEMS",
     "ADDITEMS",
+    "HASH",  # __hash__ of a dict key or set item
+    "EQ",  # __eq__ when such a key collides with an earlier one
 ]
 DYNAMIC = "<dynamic>"
 
@@ -41,6 +43,7 @@ class Limits:
     max_marks: int = 10_000  # open MARKs
     max_nesting: int = 1_000  # container depth, measured when a container is built or extended
     max_effects: int = 10_000
+    max_compares: int = 1_000_000  # dict/set key comparisons: they grow quadratically
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,9 @@ class Container:  # mutable and shared by identity, like the real list/dict the 
     kind: Literal["list", "dict", "tuple", "set", "frozenset"]
     size: int
     depth: int
+    items: list["Value"] = field(default_factory=list)  # tuple items; dict/set/frozenset keys
+    hot: list["Value"] = field(default_factory=list)  # the keys that can run code in a compare
+    has_obj: bool = False  # a tuple/frozenset holding an object: hashing or comparing runs code
 
 
 Value = Const | GlobalRef | CallResult | Container
@@ -80,6 +86,7 @@ class CallEffect:
     via: Via
     pos: int  # offset of the invoking opcode
     global_pos: int | None  # offset of the GLOBAL/STACK_GLOBAL/EXT that produced the callee
+    # HASH/EQ name the key object itself: the method that runs is its type's
     stream: int
     pass_no: int
 
@@ -139,10 +146,9 @@ def _is_object(v: Value) -> bool:  # anything the stream can't tell the type of
     return isinstance(v, GlobalRef | CallResult)
 
 
-def _unhashable(v: Value) -> bool:
-    return (isinstance(v, Container) and v.kind in ("list", "dict", "set")) or (
-        isinstance(v, Const) and isinstance(v.value, bytearray)
-    )
+def _code(v: Value) -> bool:
+    """Whether hashing or comparing v can run code the stream chose."""
+    return _is_object(v) or (isinstance(v, Container) and v.has_obj)
 
 
 def _empty(v: Value) -> bool | None:
@@ -158,6 +164,7 @@ class _Machine:
     def __init__(self, flavour: Flavour, limits: Limits, pass_no: int) -> None:
         self.flavour, self.limits, self.pass_no = flavour, limits, pass_no
         self.effects: list[CallEffect] = []
+        self.compares = 0
         self.globals: list[GlobalRef] = []
 
     # -- stack ----------------------------------------------------------------------------
@@ -198,6 +205,69 @@ class _Machine:
         if depth > self.limits.max_nesting:
             raise _Halt(StopReason.LIMIT_EXCEEDED, self.op.pos, "max_nesting")
         return Container(kind, len(items), depth)  # type: ignore[arg-type]
+
+    def _work(self) -> None:
+        self.compares += 1
+        if self.compares > self.limits.max_compares:
+            raise _Halt(StopReason.LIMIT_EXCEEDED, self.op.pos, "max_compares")
+
+    def _hash(self, v: Value) -> None:
+        """hash(v) as CPython computes it: objects run __hash__, unhashable values raise."""
+        todo = [v]
+        while todo:
+            x = todo.pop()
+            if _is_object(x):
+                self.effect(_label(x), "HASH")
+            elif isinstance(x, Container):
+                if x.kind == "tuple":
+                    todo.extend(reversed(x.items))  # a tuple hashes its items in order
+                elif x.kind != "frozenset":  # a frozenset reuses its items' stored hashes
+                    raise self._malformed(f"unhashable type: {x.kind}")
+            elif isinstance(x, Const) and isinstance(x.value, bytearray):
+                raise self._malformed("unhashable type: bytearray")
+
+    def _eq(self, a: Value, b: Value) -> bool | None:
+        """a == b for colliding keys: True/False when known, None when an object decides.
+        An object's __eq__ runs (a's first, then b's after NotImplemented); tuples compare item
+        by item and stop at the first item known to differ."""
+        pairs, decided_by_object, lengths_differ = [(a, b)], False, False
+        while pairs:
+            x, y = pairs.pop()
+            self._work()
+            if x is y:
+                continue  # PyObject_RichCompareBool: identity first
+            if _is_object(x) or _is_object(y):
+                for o in (x, y):
+                    if _is_object(o):
+                        self.effect(_label(o), "EQ")
+                decided_by_object = True
+            elif isinstance(x, Const) and isinstance(y, Const):
+                if x.value != y.value:
+                    return False
+            elif isinstance(x, Container) and isinstance(y, Container) and x.kind == y.kind:
+                if x.kind == "tuple":
+                    pairs.extend(reversed(list(zip(x.items, y.items, strict=False))))
+                    lengths_differ |= len(x.items) != len(y.items)
+                elif x.has_obj or y.has_obj:  # frozenset == frozenset: a subset check
+                    raise self._unmodelled("comparing frozensets that hold objects")
+                else:
+                    decided_by_object = True  # constants only: no code, equality not tracked
+            else:
+                return False  # different types and no object: never equal, no code
+        return None if decided_by_object else not lengths_differ
+
+    def _insert(self, c: Container, key: Value) -> None:
+        """Add key to dict/set/frozenset c as CPython does: hash it, then compare it with every
+        earlier key it may collide with (the stream's objects choose their own hashes)."""
+        self._hash(key)
+        hot = _code(key)
+        for e in c.items if hot else c.hot:
+            self._work()
+            if e is key or self._eq(e, key):
+                return  # found: probing stops
+        c.items.append(key)
+        if hot:
+            c.hot.append(key)
 
     def _grow(self, c: Container, items: Sequence[Value]) -> None:
         grown = self._container(c.kind, items)
@@ -248,8 +318,9 @@ class _Machine:
         """APPEND(S)/SETITEM(S)/ADDITEMS: a method call on the target below the items."""
         target = self.top()
         pairs = via in ("SETITEM", "SETITEMS")
+        is_dict = isinstance(target, Container) and target.kind == "dict"
         if pairs and len(items) % 2:
-            if self.flavour == "c_pickle" or not _is_object(target):
+            if self.flavour == "c_pickle" or not (_is_object(target) or is_dict):
                 raise self._malformed("odd number of items")
         if not items and self.flavour == "c_pickle" and via in ("APPENDS", "SETITEMS", "ADDITEMS"):
             return  # _pickle.c do_append/do_setitems/load_additems return before the target
@@ -273,11 +344,12 @@ class _Machine:
             "ADDITEMS": "set",
         }
         if isinstance(target, Container) and target.kind == wanted[via]:
-            if target.kind != "list" and any(
-                _unhashable(k) for k in (items[0::2] if pairs else items)
-            ):
-                raise self._malformed("unhashable key or item")
             self._grow(target, items)
+            if target.kind != "list":
+                for key in items[0 : len(items) - 1 : 2] if pairs else items:
+                    self._insert(target, key)
+            if len(items) % 2 and pairs:  # pickle.py: IndexError after the whole pairs
+                raise self._malformed("odd number of items")
             return
         if not items and via == "SETITEMS":
             return  # pickle.py load_setitems: an empty loop touches nothing
@@ -365,17 +437,29 @@ class _Machine:
             self.push(self.top())
         elif name in ("LIST", "TUPLE", "FROZENSET"):
             items = self.pop_mark()
-            if name == "FROZENSET" and any(map(_unhashable, items)):
-                raise self._malformed("unhashable item")
-            self.push(self._container(name.lower(), items))
+            c = self._container(name.lower(), items)
+            if name == "TUPLE":
+                c.items, c.has_obj = items, any(map(_code, items))
+            elif name == "FROZENSET":
+                c.has_obj = any(map(_code, items))
+                for key in items:
+                    self._insert(c, key)
+            self.push(c)
         elif name in ("TUPLE1", "TUPLE2", "TUPLE3"):
             items = [self.pop() for _ in range(int(name[-1]))][::-1]
-            self.push(self._container("tuple", items))
+            c = self._container("tuple", items)
+            c.items, c.has_obj = items, any(map(_code, items))
+            self.push(c)
         elif name == "DICT":
             items = self.pop_mark()
-            if len(items) % 2 or any(map(_unhashable, items[0::2])):
-                raise self._malformed("odd number of items or unhashable key")
-            self.push(self._container("dict", items))
+            if len(items) % 2 and self.flavour == "c_pickle":  # _pickle.c checks first
+                raise self._malformed("odd number of items")
+            d = self._container("dict", items)
+            for key in items[0 : len(items) - 1 : 2]:
+                self._insert(d, key)
+            if len(items) % 2:  # pickle.py: IndexError after the whole pairs
+                raise self._malformed("odd number of items")
+            self.push(d)
         elif name == "APPEND":
             value = self.pop()
             self.method("APPEND", [value])
@@ -471,6 +555,10 @@ class _Machine:
         target = self.top()
         if _is_object(target):
             self.effect(_label(target), "BUILD")  # __setstate__, or setattr on the object
+            parts = state.items if isinstance(state, Container) and state.kind == "tuple" else []
+            if any(isinstance(x, Container) and x.hot for x in [state, *parts]):
+                # without __setstate__ each state key is hashed and compared again in __dict__
+                raise self._unmodelled("BUILD state with object keys")
         elif _empty(state) is None:
             raise self._unmodelled("BUILD on a builtin with a state of unknown size")
         elif isinstance(state, Container) and state.kind == "tuple" and state.size == 2:

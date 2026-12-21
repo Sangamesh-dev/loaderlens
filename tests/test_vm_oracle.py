@@ -70,6 +70,15 @@ class _Meta(type):
     def keys(cls) -> list[object]:
         return []
 
+    # every stub hashes to 0, so stubs (and the key 0) always collide: the worst case the VM models
+    def __hash__(cls) -> int:
+        cls._rec.record("hash", cls.label)
+        return 0
+
+    def __eq__(cls, other: object) -> bool:
+        cls._rec.record("eq", cls.label)
+        return NotImplemented
+
 
 def _stub(rec: _Recorder, label: str) -> Any:
     def new(cls: Any, *args: object, **kwargs: object) -> object:
@@ -85,6 +94,16 @@ def _stub(rec: _Recorder, label: str) -> Any:
 
     ns: dict[str, Any] = {"label": label, "_rec": rec, "__new__": new, "__call__": call}
     ns["__setitem__"] = setitem
+
+    def hash_(self: object) -> int:
+        rec.record("hash", type(self).label)  # type: ignore[attr-defined]
+        return 0
+
+    def eq(self: object, other: object) -> bool:
+        rec.record("eq", type(self).label)  # type: ignore[attr-defined]
+        return NotImplemented
+
+    ns["__hash__"], ns["__eq__"] = hash_, eq
     ns["__iter__"] = lambda self: iter(())
     for kind in ("append", "extend", "add"):
         ns[kind] = _Method(kind)
@@ -132,6 +151,8 @@ KINDS = {
     "EXT": {"ext"},
     "PERSID": {"persistent_load"},
     "BINPERSID": {"persistent_load"},
+    "HASH": {"hash"},
+    "EQ": {"eq"},
 }
 
 
@@ -184,6 +205,7 @@ def frame(n: int) -> bytes:
 
 MARKER = Path("never-opened")  # data only: find_class hands out stubs, so open() never runs
 OBJ = P2 + g("mod", "fn") + b")R"  # a call result: an object of unknown type
+K, L = g("mod", "K"), g("mod", "L")
 CASES: dict[str, bytes] = {
     "canary_global": canary_reduce(MARKER, via="GLOBAL"),
     "canary_stack_global": canary_reduce(MARKER, via="STACK_GLOBAL"),
@@ -246,6 +268,26 @@ CASES: dict[str, bytes] = {
     "global_no_final_newline": b"cbuiltins\nopen",
     "unsupported_protocol": b"\x80\x06N.",
     "non_ascii_string": b"S'\\xe9'\n.",
+    # hashing: object keys of a dict, items of a set or frozenset (keys 0 collide with stubs)
+    "hash_dict_key": P2 + b"(" + K + b"I1\nd.",
+    "hash_setitem_key": P2 + b"}" + K + b"I1\ns.",
+    "hash_setitems_keys": P2 + b"}(" + K + b"I1\n" + L + b"I2\nu.",
+    "hash_additems": P4 + b"\x8f(" + K + L + b"\x90.",
+    "hash_frozenset": P4 + b"(" + K + L + b"\x91.",
+    "hash_tuple_key": P2 + b"(" + K + b"\x85I1\nd.",
+    "hash_result_key": P2 + b"}" + g("mod", "fn") + b")RI1\ns.",
+    "hash_instance_key": P2 + b"}" + g("mod", "Cls") + b")\x81I1\ns.",
+    "eq_two_object_keys": P2 + b"(" + K + b"I1\n" + L + b"I2\nd.",
+    "eq_const_then_object": P2 + b"(I0\nI1\n" + K + b"I2\nd.",
+    "eq_object_then_const": P2 + b"(" + K + b"I1\nI0\nI2\nd.",
+    "eq_same_object_twice": P2 + b"(" + K + b"q\x00I1\nh\x00I2\nd.",
+    "eq_tuple_keys": P2 + b"(" + K + b"\x85I1\n" + L + b"\x85I2\nd.",
+    "eq_three_keys": P2 + b"(" + K + b"I1\n" + L + b"I2\n" + g("mod", "M") + b"I3\nd.",
+    "unhashable_in_tuple_key": P2 + b"(" + K + b"]\x86I1\nd.",
+    "odd_dict_object_key": P2 + b"(" + K + b"I1\n" + L + b"d.",
+    "odd_setitems_object_key": P2 + b"}(" + K + b"I1\n" + L + b"u.",
+    "frozenset_keys_with_objects": P4 + b"((" + K + b"\x91I1\n(" + L + b"\x91I2\nd.",
+    "build_state_object_key": P2 + g("mod", "Cls") + b")\x81(" + K + b"I1\ndb.",
 }
 
 # Documented over-approximations: the VM reports more than the loader does, never less. Each line

@@ -576,7 +576,8 @@ class CallEffect:                # BUILT: src/loaderlens/vm.py (PLAN Task 3)
                                  # "ext:<code>", "persistent_load", "<result of #n>"
     name: str
     via: Literal["REDUCE", "NEWOBJ", "NEWOBJ_EX", "BUILD", "INST", "OBJ", "EXT", "PERSID",
-                 "BINPERSID", "APPEND", "APPENDS", "SETITEM", "SETITEMS", "ADDITEMS"]
+                 "BINPERSID", "APPEND", "APPENDS", "SETITEM", "SETITEMS", "ADDITEMS",
+                 "HASH", "EQ"]  # HASH/EQ: an object as a dict key or set item
     pos: int                     # offset of the invoking opcode
     global_pos: int | None       # offset of the GLOBAL/STACK_GLOBAL/EXT that produced the callee
     stream: int                  # index in the profile's stream schedule
