@@ -223,3 +223,15 @@ def test_int_literals_the_loaders_read_differently_stop_malformed(data: bytes) -
 )
 def test_int_literals_both_loaders_agree_on(data: bytes, value: object) -> None:
     assert decode(data).ops[0].arg == value
+
+
+def test_persid_is_read_as_ascii_without_escapes() -> None:
+    # pickle.py L1288 / _pickle.c load_persid: the line ASCII-decoded; pickletools escape-decodes
+    assert decode(b"P\\x\n.").ops[0].arg == "\\x"
+    assert decode(b"P\xc3\xa9\n.").stop_reason is StopReason.MALFORMED
+
+
+@pytest.mark.parametrize("data", [b"S'\n.", b'S"\n.', b"I+01\n.", b"I-01\n.", b"I 01\n."])
+def test_lines_pickle_py_refuses_stop_malformed(data: bytes) -> None:
+    # S: pickle.py needs two quote chars; INT "01" is True only as the exact line
+    assert decode(data).stop_reason is StopReason.MALFORMED

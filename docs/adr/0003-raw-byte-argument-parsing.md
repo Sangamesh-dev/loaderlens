@@ -40,3 +40,4 @@ The loaders reach either the C `_pickle` or the pure-Python `pickle._Unpickler` 
 ## Amendment log
 
 - **2026-12-21:** marked BUILT. Type names now follow the code (`Op`, `stop_reason`). The raw-parsed string operands are narrowed to the UNICODE family; the STRING family and `PERSID` stay on pickletools, with `Op.raw` kept, because their decoding is a per-loader `encoding` choice. Recorded the two C-vs-Python differences.
+- **2026-12-21 (later):** `PERSID` is now parsed raw (`line[:-1].decode("ascii")`, pickle.py L1288; `_pickle.c` load_persid is ASCII too). It has no `encoding` choice, and pickletools escape-decodes it, so the decoder refused `P\\x` while both unpicklers load it: an under-report, not the over-report the first text assumed (`tests/test_decoder_oracle.py::test_persid_with_a_backslash_loads_in_both`). A one-quote `STRING` (`S'`) and an `INT` `+01`/`-01`/` 01` now stop `MALFORMED`: pickle.py raises on all of them.

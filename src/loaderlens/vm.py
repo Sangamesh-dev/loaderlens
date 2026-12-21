@@ -8,7 +8,7 @@ recorder oracle in tests/test_vm_oracle.py.
 
 import pickletools
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -32,6 +32,7 @@ Via = Literal[
     "ADDITEMS",
     "HASH",  # __hash__ of a dict key or set item
     "EQ",  # __eq__ when such a key collides with an earlier one
+    "PROTOCOL",  # __iter__/__len__/keys/__bool__/items: py unpacking *args/**kwargs, BUILD state
 ]
 DYNAMIC = "<dynamic>"
 
@@ -144,6 +145,15 @@ def _label(v: Value) -> tuple[str, str, int | None]:
 
 def _is_object(v: Value) -> bool:  # anything the stream can't tell the type of
     return isinstance(v, GlobalRef | CallResult)
+
+
+def _objects(v: Value) -> Iterator[Value]:
+    """The objects inside v that hashing or comparing it can reach (tuple and frozenset items)."""
+    if _is_object(v):
+        yield v
+    elif isinstance(v, Container) and v.kind in ("tuple", "frozenset"):
+        for x in v.items:
+            yield from _objects(x)
 
 
 def _code(v: Value) -> bool:
@@ -294,6 +304,8 @@ class _Machine:
     def _iterable(self, args: Value, *, c_needs: str) -> None:
         """Python unpacks any iterable (*args / **kwargs); C _pickle insists on the exact type."""
         if _is_object(args):
+            if self.flavour == "py_unpickler":  # f(*args) / f(**kwargs) iterates it first
+                self.effect(_label(args), "PROTOCOL")
             return  # could be a tuple
         if self.flavour == "c_pickle":
             if not (isinstance(args, Container) and args.kind == c_needs):
@@ -333,6 +345,13 @@ class _Machine:
                 count = len(items)  # ADDITEMS: add(x) per item
             for _ in range(count):
                 self.effect(_label(target), via)
+            if via != "APPEND" and via != "APPENDS":  # a real set or dict hashes its keys
+                for key in items[0 : len(items) - 1 : 2] if pairs else items:
+                    objs = list(_objects(key))
+                    for o in objs:
+                        self.effect(_label(o), "HASH")
+                    for o in objs:  # the target's unknown keys may collide with it
+                        self.effect(_label(o), "EQ")
             if pairs and len(items) % 2:
                 raise self._malformed("odd number of items")
             return
@@ -556,6 +575,10 @@ class _Machine:
         if _is_object(target):
             self.effect(_label(target), "BUILD")  # __setstate__, or setattr on the object
             parts = state.items if isinstance(state, Container) and state.kind == "tuple" else []
+            if self.flavour == "py_unpickler":  # no __setstate__: `if state:`, state.items()
+                for x in parts if len(parts) == 2 else [state]:
+                    if _is_object(x):
+                        self.effect(_label(x), "PROTOCOL")
             if any(isinstance(x, Container) and x.hot for x in [state, *parts]):
                 # without __setstate__ each state key is hashed and compared again in __dict__
                 raise self._unmodelled("BUILD state with object keys")
@@ -563,6 +586,8 @@ class _Machine:
             raise self._unmodelled("BUILD on a builtin with a state of unknown size")
         elif isinstance(state, Container) and state.kind == "tuple" and state.size == 2:
             raise self._unmodelled("BUILD (state, slotstate) pair on a builtin")
+        elif self.flavour == "c_pickle" and not (isinstance(state, Const) and state.value is None):
+            raise self._malformed("_pickle.c load_build: a builtin has no __dict__ for any state")
         elif not _empty(state):
             raise self._malformed("builtin object has no __dict__ for a non-empty state")
 

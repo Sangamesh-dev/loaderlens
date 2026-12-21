@@ -8,6 +8,7 @@ real is imported, resolved or called; every input is built in this file.
 """
 
 import _pickle
+import contextlib
 import copyreg
 import io
 import pickle
@@ -27,6 +28,8 @@ pytestmark = pytest.mark.oracle
 
 EXT_KEYS = {5: ("loaderlens_test", "ext_target"), 261: ("loaderlens_test", "ext_target2")}
 NAME_SOURCE = "loaderlens_test.name_source"  # a stub that returns a real str (dynamic STACK_GLOBAL)
+NO_SETSTATE = "mod.NoSetstate"  # a stub class without __setstate__ (the BUILD __dict__ path)
+MAKERS: dict[str, Any] = {"mod.SetMaker": set, "mod.DictMaker": dict}  # calls return real ones
 
 
 class _Recorder:
@@ -35,7 +38,9 @@ class _Recorder:
         self.lookups: list[tuple[str, str]] = []
 
     def record(self, kind: str, label: str) -> int:
-        self.events.append((kind, label))
+        # one PROTOCOL effect covers a run of __iter__/__len__/keys/__bool__/items on one object
+        if not (kind == "protocol" and self.events[-1:] == [(kind, label)]):
+            self.events.append((kind, label))
         return len(self.events) - 1
 
 
@@ -47,8 +52,9 @@ class _Method:
         self.kind = kind
 
     def __get__(self, obj: object, owner: Any) -> Any:
-        def call(*args: object, **kwargs: object) -> None:
+        def call(*args: object, **kwargs: object) -> Any:
             owner._rec.record(self.kind, owner.label)
+            return [] if self.kind == "protocol" else None  # keys() / items(): empty
 
         return call
 
@@ -59,16 +65,24 @@ class _Meta(type):
 
     def __call__(cls, *args: object, **kwargs: object) -> Any:
         n = cls._rec.record("call", cls.label)
+        if cls.label in MAKERS:  # a real empty set or dict: builtins only, nothing resolved
+            return MAKERS[cls.label]()
         return "dyn_name" if cls.label == NAME_SOURCE else _stub(cls._rec, f"<result of #{n}>")
 
     def __setitem__(cls, key: object, value: object) -> None:
         cls._rec.record("setitem", cls.label)
 
     def __iter__(cls) -> Iterator[object]:
+        cls._rec.record("protocol", cls.label)
         return iter(())
 
-    def keys(cls) -> list[object]:
-        return []
+    def __len__(cls) -> int:
+        cls._rec.record("protocol", cls.label)
+        return 0
+
+    def __bool__(cls) -> bool:
+        cls._rec.record("protocol", cls.label)
+        return True
 
     # every stub hashes to 0, so stubs (and the key 0) always collide: the worst case the VM models
     def __hash__(cls) -> int:
@@ -104,10 +118,21 @@ def _stub(rec: _Recorder, label: str) -> Any:
         return NotImplemented
 
     ns["__hash__"], ns["__eq__"] = hash_, eq
-    ns["__iter__"] = lambda self: iter(())
+
+    def protocol(result: object) -> Any:
+        def method(self: object) -> object:
+            rec.record("protocol", type(self).label)  # type: ignore[attr-defined]
+            return result
+
+        return method
+
+    ns["__iter__"] = protocol(iter(()))
+    ns["__len__"], ns["__bool__"] = protocol(0), protocol(True)
+    ns["keys"] = ns["items"] = _Method("protocol")
     for kind in ("append", "extend", "add"):
         ns[kind] = _Method(kind)
-    ns["__setstate__"] = _Method("setstate")
+    if label != NO_SETSTATE:
+        ns["__setstate__"] = _Method("setstate")
     return _Meta("Stub", (), ns)
 
 
@@ -153,6 +178,7 @@ KINDS = {
     "BINPERSID": {"persistent_load"},
     "HASH": {"hash"},
     "EQ": {"eq"},
+    "PROTOCOL": {"protocol"},
 }
 
 
@@ -168,6 +194,17 @@ def _lookup_ok(module: str, name: str, real: tuple[str, str]) -> bool:
     if module.startswith("ext:"):
         return real in EXT_KEYS.values()
     return (module, name) == real
+
+
+def covers(vm: VMResult, events: list[tuple[str, str]]) -> bool:
+    """Whether every real event has its own VM effect of a matching kind and label."""
+    free = list(vm.effects)
+    for kind, label in events:
+        hit = next((e for e in free if kind in KINDS[e.via] and _label(e) in (None, label)), None)
+        if hit is None:
+            return False
+        free.remove(hit)
+    return True
 
 
 def compare(data: bytes, flavour: str) -> tuple[list[str], VMResult, str | None]:
@@ -206,6 +243,7 @@ def frame(n: int) -> bytes:
 MARKER = Path("never-opened")  # data only: find_class hands out stubs, so open() never runs
 OBJ = P2 + g("mod", "fn") + b")R"  # a call result: an object of unknown type
 K, L = g("mod", "K"), g("mod", "L")
+NS = g(*NO_SETSTATE.split("."))
 CASES: dict[str, bytes] = {
     "canary_global": canary_reduce(MARKER, via="GLOBAL"),
     "canary_stack_global": canary_reduce(MARKER, via="STACK_GLOBAL"),
@@ -287,6 +325,17 @@ CASES: dict[str, bytes] = {
     "odd_dict_object_key": P2 + b"(" + K + b"I1\n" + L + b"d.",
     "odd_setitems_object_key": P2 + b"}(" + K + b"I1\n" + L + b"u.",
     "frozenset_keys_with_objects": P4 + b"((" + K + b"\x91I1\n(" + L + b"\x91I2\nd.",
+    # protocol calls: py unpacks *args/**kwargs and reads BUILD state through the object's methods
+    "protocol_star_args": P2 + g("mod", "fn") + K + b"R.",
+    "protocol_star_args_result": P2 + g("mod", "fn") + g("mod", "A") + b")RR.",
+    "protocol_newobj_args": P2 + g("mod", "Cls") + K + b"\x81.",
+    "protocol_newobj_ex_kwargs": P4 + g("mod", "Cls") + b")" + g("mod", "A") + b")R\x92.",
+    "protocol_build_state": P2 + NS + b")\x81" + K + b"b.",
+    "protocol_build_slotstate": P2 + NS + b")\x81N" + K + b"\x86b.",
+    "hash_real_set_target": P4 + g("mod", "SetMaker") + b")R(" + K + L + b"\x90.",
+    "hash_real_dict_target": P2 + g("mod", "DictMaker") + b")R(" + K + b"N" + L + b"Nu.",
+    "c_build_builtin_empty_dict": P2 + b"]}b.",
+    "c_build_builtin_zero": P2 + b"]K\x00b.",
     "build_state_object_key": P2 + g("mod", "Cls") + b")\x81(" + K + b"I1\ndb.",
 }
 
@@ -294,6 +343,11 @@ CASES: dict[str, bytes] = {
 # is in List C. A case here that starts to match fails, so the table cannot go stale.
 _DYN = "non-str STACK_GLOBAL objects: VM reports <dynamic> (could be str); loader raises"
 _EXT = "unregistered EXT code: VM can't see the loader's copyreg registry; loader raises"
+_ARGS = "object as *args/**kwargs: VM reports the call (could be a tuple/dict); C raises"
+_C_ARGS = ("protocol_star_args", "protocol_star_args_result", "protocol_newobj_args")
+_C_ARGS += ("protocol_newobj_ex_kwargs",)
+_SET = "object target: VM reports the method calls and HASH+EQ (a real set/dict calls no method)"
+_NS = "VM reports BUILD on the target (it can't see whether __setstate__ exists)"
 KNOWN: dict[tuple[str, str], str] = {
     ("ext_unregistered", "py_unpickler"): _EXT,
     ("ext_unregistered", "c_pickle"): _EXT,
@@ -301,6 +355,9 @@ KNOWN: dict[tuple[str, str], str] = {
     ("stack_global_object_operands", "c_pickle"): _DYN,
     ("reduce_object_args", "c_pickle"): "object as REDUCE args: VM reports the call (could be "
     "a tuple); C raises TypeError for a non-tuple",
+    **{(c, "c_pickle"): _ARGS for c in _C_ARGS},
+    **{(c, f): _SET for c in ("hash_real_set_target", "hash_real_dict_target") for f in REAL},
+    **{(c, f): _NS for c in ("protocol_build_state", "protocol_build_slotstate") for f in REAL},
 }
 
 
@@ -318,9 +375,13 @@ def _ext_registry() -> Iterator[None]:
 @pytest.mark.parametrize("flavour", sorted(REAL))
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_vm_matches_real_unpickler(case: str, flavour: str) -> None:
-    diffs, _, _ = compare(CASES[case], flavour)
+    diffs, vm, _ = compare(CASES[case], flavour)
     if (case, flavour) in KNOWN:
         assert diffs, f"{case}/{flavour} now matches: drop it from KNOWN"
+        u = REAL[flavour](io.BytesIO(CASES[case]))
+        with contextlib.suppress(Exception):
+            u.load()
+        assert covers(vm, u.rec.events), f"{case}/{flavour}: an over-report must not hide one"
     else:
         assert diffs == []
 

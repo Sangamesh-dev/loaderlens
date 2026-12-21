@@ -421,3 +421,76 @@ def test_memo_index_at_or_past_max_memo_is_a_limit(flavour: str) -> None:
     r = vm(P2 + b"Nr\xff\xff\xff\xff.", flavour)
     assert (r.stop, r.stop_pos) == (StopReason.LIMIT_EXCEEDED, 3)
     assert vm(P2 + b"Nr\x05\x00\x00\x00.", flavour, Limits(max_memo=6)).stop is None
+
+
+# --- protocol calls: unpacking *args / **kwargs, or reading a BUILD state, runs the object's own
+# __iter__ / __len__ / keys / __bool__ / items (pickle.py; _pickle.c raises on a non-tuple/dict) --
+
+PK, PL = ("mod", "K", "PROTOCOL"), ("mod", "L", "PROTOCOL")
+FN, A = ("mod", "fn", "REDUCE"), ("mod", "A", "REDUCE")
+R0 = ("<result of #0>", "", "PROTOCOL")
+
+
+@pytest.mark.parametrize(
+    ("data", "py", "c"),
+    [
+        (P2 + g("mod", "fn") + K + b"R.", [PK, FN], [FN]),
+        (P2 + g("mod", "fn") + g("mod", "A") + b")RR.", [A, R0, FN], [A, FN]),
+        (
+            P2 + g("mod", "Cls") + K + b"\x81.",
+            [PK, ("mod", "Cls", "NEWOBJ")],
+            [("mod", "Cls", "NEWOBJ")],
+        ),
+        (
+            P4 + g("mod", "Cls") + b")" + g("mod", "A") + b")R\x92.",
+            [A, R0, ("mod", "Cls", "NEWOBJ_EX")],
+            [A, ("mod", "Cls", "NEWOBJ_EX")],
+        ),
+    ],
+)
+def test_unpacking_an_object_runs_its_protocol_methods(data: bytes, py: list, c: list) -> None:
+    for flavour, expected in (("py_unpickler", py), ("c_pickle", c)):
+        r = vm(data, flavour)
+        assert calls(r) == expected, flavour
+
+
+@pytest.mark.parametrize(
+    ("state", "extra"), [(K, [PK]), (K + L + b"\x86", [PK, PL]), (b"N" + K + b"\x86", [PK])]
+)
+def test_build_reads_an_object_state_in_py(state: bytes, extra: list) -> None:
+    # pickle.py load_build without __setstate__: `if state:` then state.items(), same for slotstate
+    data = P2 + g("mod", "Cls") + b")\x81" + state + b"b."
+    base = [("mod", "Cls", "NEWOBJ"), ("mod", "Cls", "BUILD")]
+    assert calls(vm(data, "py_unpickler")) == base + extra
+    assert calls(vm(data, "c_pickle")) == base  # C: setstate(state), or "not a dictionary"
+
+
+@pytest.mark.parametrize(
+    ("data", "via"),
+    [
+        (P4 + g("mod", "SetMaker") + b")R(" + K + L + b"\x90.", "ADDITEMS"),
+        (P2 + g("mod", "DictMaker") + b")R(" + K + b"N" + L + b"Nu.", "SETITEMS"),
+    ],
+)
+def test_object_target_may_hash_its_keys(data: bytes, via: str) -> None:
+    # the target may be a real set or dict (C _PySet_Update hashes, calls no add): over-report
+    r0 = ("<result of #0>", "", via)
+    for flavour in FLAVOURS:
+        r = vm(data, flavour)
+        assert calls(r)[1:] == [r0, r0, HK, EK, HL, EL] and r.stop is None, flavour
+
+
+def test_object_target_with_constant_keys_hashes_nothing() -> None:
+    assert calls(vm(P2 + g("mod", "D") + b")RI1\nNs.")) == [
+        ("mod", "D", "REDUCE"),
+        ("<result of #0>", "", "SETITEM"),
+    ]
+
+
+@pytest.mark.parametrize("state", [b"}", b"K\x00", b"]"])
+def test_c_build_on_a_builtin_needs_a_none_state(state: bytes) -> None:
+    # _pickle.c load_build checks `state != Py_None`, then needs a dict and an instance __dict__
+    data = P2 + b"]" + state + b"b."
+    assert vm(data, "c_pickle").stop is StopReason.MALFORMED
+    assert vm(data, "py_unpickler").stop is None  # pickle.py: `if state:`
+    assert vm(P2 + b"]Nb.", "c_pickle").stop is None
