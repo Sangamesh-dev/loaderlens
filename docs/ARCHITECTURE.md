@@ -444,53 +444,58 @@ Typed signatures. The BUILT ones are copied from `src/`; the rest are design tar
 
 ```python
 # ---- BUILT: src/loaderlens/decoder.py ----
-class StopReason(StrEnum):   # every member except STOP maps to Outcome.UNANALYZABLE
-    STOP = "STOP"; TRUNCATED = "TRUNCATED"; MALFORMED = "MALFORMED"; OP_BUDGET = "OP_BUDGET"
-    UNSUPPORTED_PROTOCOL = "UNSUPPORTED_PROTOCOL"   # PROTO > 5
-    BUFFER_OPCODE = "BUFFER_OPCODE"                 # NEXT_BUFFER / READONLY_BUFFER
+class StopReason(StrEnum):  # every member except STOP maps to Outcome.UNANALYZABLE
+    STOP = "STOP"
+    TRUNCATED = "TRUNCATED"
+    MALFORMED = "MALFORMED"
+    OP_BUDGET = "OP_BUDGET"
+    UNSUPPORTED_PROTOCOL = "UNSUPPORTED_PROTOCOL"  # PROTO > 5
+    BUFFER_OPCODE = "BUFFER_OPCODE"  # NEXT_BUFFER / READONLY_BUFFER
     INVALID_OPCODE = "INVALID_OPCODE"
-    LIMIT_EXCEEDED = "LIMIT_EXCEEDED"               # set by vm.py only (a Limits cap)
-    UNMODELLED_OPCODE = "UNMODELLED_OPCODE"         # set by vm.py only
+    LIMIT_EXCEEDED = "LIMIT_EXCEEDED"  # set by vm.py only (a Limits cap)
+    UNMODELLED_OPCODE = "UNMODELLED_OPCODE"  # set by vm.py only
 
 
 @dataclass(frozen=True)
 class Op:
     name: str
-    arg: object      # GLOBAL/INST: (module, name) tuple, raw-parsed (ADR 0003); memo ops: int
-    pos: int         # byte offset of the opcode
-    raw: bytes       # the operand bytes exactly as read
+    arg: object  # GLOBAL/INST: (module, name) tuple, raw-parsed (ADR 0003); memo ops: int
+    pos: int  # byte offset of the opcode
+    raw: bytes  # the operand bytes exactly as read
 
 
 @dataclass(frozen=True)
 class DecodeResult:
-    ops: tuple[Op, ...]          # kept whatever the stop reason
+    ops: tuple[Op, ...]  # kept whatever the stop reason
     stop_reason: StopReason
     error: str | None
-    size: int                    # len(data): C _pickle reads a FRAME's bytes up front
+    size: int  # len(data): C _pickle reads a FRAME's bytes up front
 
     @property
-    def complete(self) -> bool: ...   # stop_reason is STOP
+    def complete(self) -> bool: ...  # stop_reason is STOP
 
 
 def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult: ...
 
 
 # ---- BUILT: src/loaderlens/containers.py ----
-class NotTorchZip(Exception): ...     # profile not applicable (first 4 bytes != PK\x03\x04)
+class NotTorchZip(Exception): ...  # profile not applicable (first 4 bytes != PK\x03\x04)
+
+
 class ContainerError(Exception): ...  # corrupt, rejected by torch, or ambiguous -> UNANALYZABLE
 
 
 @dataclass(frozen=True)
 class PickleStream:
-    source: str             # path of the scanned file
-    member: str | None      # stored name (ZipInfo.orig_filename); None for a raw stream (ADR 0006)
+    source: str  # path of the scanned file
+    member: str | None  # stored name (ZipInfo.orig_filename); None for a raw stream (ADR 0006)
     data: bytes
 
 
 @dataclass(frozen=True)
 class TorchZip:
     stream: PickleStream
-    is_torchscript: bool    # exactly <prefix>/constants.pkl, case-sensitive (observed)
+    is_torchscript: bool  # exactly <prefix>/constants.pkl, case-sensitive (observed)
     records: tuple[str, ...]
 
 
@@ -498,18 +503,35 @@ def open_torch_zip(path: Path, *, max_member_bytes: int = MAX_MEMBER_BYTES) -> T
 
 
 # ---- BUILT: src/loaderlens/verdict.py (ADR 0001, amended 2026-12-21) ----
-class Effect(StrEnum): SINK = ...; UNKNOWN_CALLABLE = ...; SAFE_ONLY = ...; NONE = ...
-class Outcome(StrEnum): COMPLETES = ...; RAISES_AFTER_EFFECTS = ...; BLOCKED_BY_LOADER = ...; UNANALYZABLE = ...
-class Severity(IntEnum): CLEAN = 0; LOW = 1; MEDIUM = 2; HIGH = 3; CRITICAL = 4
+class Effect(StrEnum):
+    SINK = ...
+    UNKNOWN_CALLABLE = ...
+    SAFE_ONLY = ...
+    NONE = ...
 
 
-def severity(effect: Effect, outcome: Outcome) -> Severity: ...   # table in section 4
+class Outcome(StrEnum):
+    COMPLETES = ...
+    RAISES_AFTER_EFFECTS = ...
+    BLOCKED_BY_LOADER = ...
+    UNANALYZABLE = ...
+
+
+class Severity(IntEnum):
+    CLEAN = 0
+    LOW = 1
+    MEDIUM = 2
+    HIGH = 3
+    CRITICAL = 4
+
+
+def severity(effect: Effect, outcome: Outcome) -> Severity: ...  # table in section 4
 
 
 @dataclass(frozen=True)
 class ProfileVerdict:
-    key: str                # e.g. "T1@2.15.0[weights_only=True]"
-    row: str                # LOADER_MATRIX row id
+    key: str  # e.g. "T1@2.15.0[weights_only=True]"
+    row: str  # LOADER_MATRIX row id
     version: str
     mode: str
     effect: Effect
@@ -525,44 +547,51 @@ class ProfileVerdict:
 class VerdictVector:
     path: str
     verdicts: tuple[ProfileVerdict, ...]
-    not_applicable: tuple[str, ...]          # profile keys whose container test did not match
+    not_applicable: tuple[str, ...]  # profile keys whose container test did not match
 
     def worst(self) -> Severity | None: ...  # secondary summary; None when no profile applied
 
 
 # ---- PLANNED ----
-class CallableClass(StrEnum):    # ADR 0004; PLAN Task 4
-    DIRECT_SINK = "direct_sink"; KNOWN_GADGET = "known_gadget"; ALLOWLISTED = "allowlisted"; UNKNOWN = "unknown"
+class CallableClass(StrEnum):  # ADR 0004; PLAN Task 4
+    DIRECT_SINK = "direct_sink"
+    KNOWN_GADGET = "known_gadget"
+    ALLOWLISTED = "allowlisted"
+    UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True)
 class StreamSchedule:
-    max_streams: int                                          # 1 for T1/T2/P1; up to 5 for T3
+    max_streams: int  # 1 for T1/T2/P1; up to 5 for T3
     nested: Literal["none", "joblib_inner_shares_find_class"]  # J1
-    passes: int                                               # 2 for P1
+    passes: int  # 2 for P1
 
 
 @dataclass(frozen=True)
 class FindClassRule:
-    allowed_globals: frozenset[tuple[str, str]] | None   # None = unrestricted
-    blocked_modules: frozenset[str]                       # T1: sys, os, posix, nt
-    unsupported_opcodes: frozenset[str]                   # T1: STACK_GLOBAL, INST, OBJ, ...
+    allowed_globals: frozenset[tuple[str, str]] | None  # None = unrestricted
+    blocked_modules: frozenset[str]  # T1: sys, os, posix, nt
+    unsupported_opcodes: frozenset[str]  # T1: STACK_GLOBAL, INST, OBJ, ...
     remap: dict[tuple[str, str], tuple[str, str]] | None  # P1 pass 2: _class_locations_map
 
 
 @dataclass(frozen=True)
 class FallbackRule:
-    retry_on: frozenset[str]     # P1: AttributeError, ImportError, ModuleNotFoundError, TypeError, ValueError
+    retry_on: frozenset[
+        str
+    ]  # P1: AttributeError, ImportError, ModuleNotFoundError, TypeError, ValueError
     retry_unpickler: Literal["c_pickle", "py_unpickler", "torch_weights_only"] | None
-    torchscript: Literal["jit_load", "raise", "n/a"]   # T1@2.15.0 raise; T2 and T8 (every mode) jit_load
+    torchscript: Literal[
+        "jit_load", "raise", "n/a"
+    ]  # T1@2.15.0 raise; T2 and T8 (every mode) jit_load
 
 
 @dataclass(frozen=True)
-class LoaderProfile:             # PLAN Task 5; one per matrix row x version x mode
+class LoaderProfile:  # PLAN Task 5; one per matrix row x version x mode
     row: str
     library: str
     version: str
-    mode: str                    # e.g. "weights_only=True"
+    mode: str  # e.g. "weights_only=True"
     container: Literal["torch_zip", "torch_legacy", "npy", "npz", "joblib", "raw"]
     schedule: StreamSchedule
     unpickler: Literal["c_pickle", "py_unpickler", "torch_weights_only"]
@@ -571,37 +600,53 @@ class LoaderProfile:             # PLAN Task 5; one per matrix row x version x m
 
 
 @dataclass(frozen=True)
-class CallEffect:                # BUILT: src/loaderlens/vm.py (PLAN Task 3)
-    module: str                  # as named in the stream, never imported; or "<dynamic>",
-                                 # "ext:<code>", "persistent_load", "<result of #n>"
+class CallEffect:  # BUILT: src/loaderlens/vm.py (PLAN Task 3)
+    module: str  # as named in the stream, never imported; or "<dynamic>",
+    # "ext:<code>", "persistent_load", "<result of #n>"
     name: str
-    via: Literal["REDUCE", "NEWOBJ", "NEWOBJ_EX", "BUILD", "INST", "OBJ", "EXT", "PERSID",
-                 "BINPERSID", "APPEND", "APPENDS", "SETITEM", "SETITEMS", "ADDITEMS",
-                 "HASH", "EQ", "PROTOCOL"]  # HASH/EQ: an object as a dict key or set item;
-                 # PROTOCOL: py runs its __iter__/__len__/keys/__bool__/items (*args, BUILD state)
-    pos: int                     # offset of the invoking opcode
-    global_pos: int | None       # offset of the GLOBAL/STACK_GLOBAL/EXT that produced the callee
-    stream: int                  # index in the profile's stream schedule
-    pass_no: int                 # 1, or 2 for a retry pass (P1)
+    via: Literal[
+        "REDUCE",
+        "NEWOBJ",
+        "NEWOBJ_EX",
+        "BUILD",
+        "INST",
+        "OBJ",
+        "EXT",
+        "PERSID",
+        "BINPERSID",
+        "APPEND",
+        "APPENDS",
+        "SETITEM",
+        "SETITEMS",
+        "ADDITEMS",
+        "HASH",
+        "EQ",
+        "PROTOCOL",
+    ]  # HASH/EQ: an object as a dict key or set item;
+    # PROTOCOL: py runs its __iter__/__len__/keys/__bool__/items (*args, BUILD state)
+    pos: int  # offset of the invoking opcode
+    global_pos: int | None  # offset of the GLOBAL/STACK_GLOBAL/EXT that produced the callee
+    stream: int  # index in the profile's stream schedule
+    pass_no: int  # 1, or 2 for a retry pass (P1)
 
 
 @dataclass(frozen=True)
-class ResolvedCallable:          # PLAN Tasks 4 and 6
+class ResolvedCallable:  # PLAN Tasks 4 and 6
     call: CallEffect
-    module: str                  # after alias normalisation (posix/nt -> os) and any profile remap
+    module: str  # after alias normalisation (posix/nt -> os) and any profile remap
     name: str
     cls: CallableClass
-    source: str                  # citation of the seed entry, or "default" for UNKNOWN
+    source: str  # citation of the seed entry, or "default" for UNKNOWN
     reach_path: tuple[str, ...]  # secondary, depth-capped; only for UNKNOWN; PLAN Task 14
 
 
 @dataclass(frozen=True)
-class PassResult:                # PLAN Tasks 6 and 7
+class PassResult:  # PLAN Tasks 6 and 7
     pass_no: int
-    findings: tuple[ResolvedCallable, ...]   # only effects before raise_pos / the stop
-    raise_pos: int | None                    # where the modelled loader raises
-    raise_type: str | None                   # e.g. "UnpicklingError", "ImportError"
-    stop_reason: StopReason                  # STOP, or where the analyzer had to stop
+    findings: tuple[ResolvedCallable, ...]  # only effects before raise_pos / the stop
+    raise_pos: int | None  # where the modelled loader raises
+    raise_type: str | None  # e.g. "UnpicklingError", "ImportError"
+    stop_reason: StopReason  # STOP, or where the analyzer had to stop
     effect: Effect
     outcome: Outcome
 ```

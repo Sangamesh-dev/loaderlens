@@ -10,7 +10,12 @@ MAX_MEMBER_BYTES = 512 * 2**20
 # Everything zipfile raises on hostile data (encrypted, bad codec, corrupt stream, a name flagged
 # UTF-8 that is not).
 _ZIP_ERRORS = (
-    zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError, OSError,
+    zipfile.BadZipFile,
+    zlib.error,
+    RuntimeError,
+    NotImplementedError,
+    EOFError,
+    OSError,
     UnicodeDecodeError,
 )
 
