@@ -190,24 +190,25 @@ def test_decode_result_carries_the_stream_size() -> None:
     assert decode(b"N.xyz").size == 5 and decode(b"").size == 0
 
 
-# INT/LONG literals: pickle.py parses int(text, 0); _pickle.c uses strtol(text, 0) for INT (so
-# "010" is octal 8) and int(text, 0) for LONG. Observed 2026-12-21 (Python 3.12.10):
-#   literal   py          c            ours
-#   0x10      16          16           MALFORMED (fail-closed: base prefixes not modelled)
-#   -0x1      -1          -1           MALFORMED
-#   0b11/0o17 3/15        3/15         MALFORMED
-#   010       ValueError  8            MALFORMED (was 10: a value neither loader produces)
-#   -010      ValueError  -8           MALFORMED
-#   010L      ValueError  ValueError   MALFORMED
-#   000, 0_0  0           0            0
-INT_DIFFERS = {b"I0x10\n.", b"I-0x1\n.", b"I0b11\n.", b"I0o17\n.", b"L0x10L\n."}
-LEADING_ZERO = {b"I010\n.", b"I-010\n.", b"L010L\n.", b"I0_1\n."}
+# INT/LONG/FLOAT literals: each flavour reads them its own way (tests/test_literals.py has the
+# observed table). The decoder keeps the op unless neither flavour accepts the line; Op.arg holds
+# the value only when both flavours read the same value of the same type, else None.
 
 
-@pytest.mark.parametrize("data", sorted(INT_DIFFERS | LEADING_ZERO))
-def test_int_literals_the_loaders_read_differently_stop_malformed(data: bytes) -> None:
+@pytest.mark.parametrize(
+    "data", [b"I0_1\n.", b"L010L\n.", b"I09\n.", b"F0x1\n.", b"Ix1\n.", b"LL\n."]
+)
+def test_a_literal_no_flavour_accepts_stops_malformed(data: bytes) -> None:
     r = decode(data)
     assert (r.stop_reason, len(r.ops)) == (StopReason.MALFORMED, 0)
+
+
+@pytest.mark.parametrize(
+    "data", [b"I010\n.", b"I+01\n.", b"I+0\n.", b"F1_0\n.", b"F1e999\n.", b"I07777777777777\n."]
+)
+def test_a_literal_the_flavours_read_differently_has_no_arg(data: bytes) -> None:
+    r = decode(data)
+    assert r.complete and r.ops[0].arg is None and r.ops[0].raw == data[1:-1]
 
 
 @pytest.mark.parametrize(
@@ -219,10 +220,14 @@ def test_int_literals_the_loaders_read_differently_stop_malformed(data: bytes) -
         (b"I 5\n.", 5),
         (b"I00\n.", False),
         (b"L0L\n.", 0),
+        (b"I0x10\n.", 16),
+        (b"L0x10L\n.", 16),
+        (b"F1.5\n.", 1.5),
     ],
 )
-def test_int_literals_both_loaders_agree_on(data: bytes, value: object) -> None:
-    assert decode(data).ops[0].arg == value
+def test_a_literal_both_flavours_agree_on_has_its_value(data: bytes, value: object) -> None:
+    arg = decode(data).ops[0].arg
+    assert (type(arg), arg) == (type(value), value)
 
 
 def test_persid_is_read_as_ascii_without_escapes() -> None:
@@ -231,7 +236,7 @@ def test_persid_is_read_as_ascii_without_escapes() -> None:
     assert decode(b"P\xc3\xa9\n.").stop_reason is StopReason.MALFORMED
 
 
-@pytest.mark.parametrize("data", [b"S'\n.", b'S"\n.', b"I+01\n.", b"I-01\n.", b"I 01\n."])
-def test_lines_pickle_py_refuses_stop_malformed(data: bytes) -> None:
-    # S: pickle.py needs two quote chars; INT "01" is True only as the exact line
+@pytest.mark.parametrize("data", [b"S'\n.", b'S"\n.'])
+def test_a_one_quote_string_stops_malformed(data: bytes) -> None:
+    # pickle.py load_string and _pickle.c both need two quote chars
     assert decode(data).stop_reason is StopReason.MALFORMED

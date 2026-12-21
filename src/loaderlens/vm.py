@@ -12,6 +12,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+from loaderlens import literals
 from loaderlens.decoder import DecodeResult, Op, StopReason
 
 Flavour = Literal["c_pickle", "py_unpickler"]
@@ -425,7 +426,14 @@ class _Machine:
                 raise self._unmodelled(
                     "op crosses a frame end: py raises, C over a file loses bytes"
                 )
-        if name in _CONSTS:
+        if name in ("INT", "LONG", "FLOAT"):
+            try:
+                self.push(Const(literals.parse(name, op.raw, self.flavour)))
+            except literals.PlatformDependent as e:
+                raise self._unmodelled(str(e)) from None
+            except (ValueError, OverflowError) as e:
+                raise self._malformed(f"{name} {op.raw!r}: {self.flavour} raises {e}") from None
+        elif name in _CONSTS:
             self.push(Const(op.arg))
         elif name in _STRINGS:
             if any(ord(ch) > 0x7F for ch in str(op.arg)):

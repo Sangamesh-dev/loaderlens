@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from canaries import call_pickle, canary_reduce
+from test_literals import OBSERVED as LITERALS
 from test_vm import P2, P4, bu, g, su
 
 from loaderlens.decoder import StopReason, decode
@@ -336,6 +337,11 @@ CASES: dict[str, bytes] = {
     "hash_real_dict_target": P2 + g("mod", "DictMaker") + b")R(" + K + b"N" + L + b"Nu.",
     "c_build_builtin_empty_dict": P2 + b"]}b.",
     "c_build_builtin_zero": P2 + b"]K\x00b.",
+    # text literals then a call: each flavour reads the literal its own way, raises or goes on
+    **{
+        f"literal_{i:02}": line + b"\n0" + g("mod", "fn") + b")R."
+        for i, line in enumerate(sorted(LITERALS))
+    },
     "build_state_object_key": P2 + g("mod", "Cls") + b")\x81(" + K + b"I1\ndb.",
 }
 

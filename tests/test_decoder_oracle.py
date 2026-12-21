@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from canaries import canary_reduce
+from test_literals import OBSERVED, PLATFORM, RAISES, same
 
 from loaderlens.decoder import StopReason, decode
 
@@ -165,36 +166,38 @@ def test_memo_indices_predict_real_lookup(tmp_path: Path, case: str, unpickler: 
     assert (outcome == "ok" and marker.exists()) == _predict(data), outcome
 
 
-# What each unpickler makes of lines our decoder refuses: INT/LONG literals (tests/test_decoder.py
-# INT_DIFFERS / LEADING_ZERO), a one-quote STRING, a non-ASCII PERSID. Nothing is resolved.
-INT_OBSERVED = {
-    b"I0x10\n.": (16, 16),
-    b"I-0x1\n.": (-1, -1),
-    b"I0b11\n.": (3, 3),
-    b"I0o17\n.": (15, 15),
-    b"L0x10L\n.": (16, 16),
-    b"I010\n.": ("ValueError", 8),  # _pickle.c INT: strtol base 0 reads octal
-    b"I-010\n.": ("ValueError", -8),
-    b"L010L\n.": ("ValueError", "ValueError"),
-    b"I0_1\n.": ("ValueError", "ValueError"),
-    b"I+01\n.": ("ValueError", 1),  # "01" is True only as the exact line
-    b"I-01\n.": ("ValueError", -1),
-    b"I 01\n.": ("ValueError", 1),
-    b"S'\n.": ("UnpicklingError", "UnpicklingError"),  # pickletools read it as ""
-    b"P\xc3\xa9\n.": ("UnpicklingError", "UnpicklingError"),  # PERSID is ASCII
-}
+# Lines both unpicklers refuse: our decoder stops MALFORMED on them too. Nothing is resolved.
+REFUSED = [b"S'\n.", b"P\xc3\xa9\n."]  # one-quote STRING (pickletools read ""); non-ASCII PERSID
 
 
-@pytest.mark.parametrize("data", sorted(INT_OBSERVED))
-def test_int_literal_forms_observed(data: bytes) -> None:
-    seen = []
-    for cls in (pickle._Unpickler, _pickle.Unpickler):  # type: ignore[attr-defined]
-        try:
-            seen.append(cls(io.BytesIO(data)).load())
-        except Exception as e:  # the outcome is asserted on
-            seen.append(type(e).__name__)
-    assert tuple(seen) == INT_OBSERVED[data]
-    assert decode(data).stop_reason is StopReason.MALFORMED  # ours: fail-closed
+def _pushed(cls: Any, data: bytes) -> object:
+    u = cls(io.BytesIO(data))
+    u.persistent_load = lambda pid: ("pid", pid)  # never resolves anything
+    try:
+        return u.load()
+    except Exception as e:  # the outcome is asserted on
+        return RAISES if isinstance(e, ValueError | OverflowError | pickle.UnpicklingError) else e
+
+
+@pytest.mark.parametrize("data", REFUSED)
+def test_lines_both_unpicklers_refuse_stop_malformed(data: bytes) -> None:
+    assert _pushed(pickle._Unpickler, data) == _pushed(_pickle.Unpickler, data) == RAISES  # type: ignore[attr-defined]
+    assert decode(data).stop_reason is StopReason.MALFORMED
+
+
+@pytest.mark.parametrize("line", sorted(OBSERVED))
+def test_literal_table_matches_both_unpicklers(line: bytes) -> None:
+    # tests/test_literals.py OBSERVED: what each flavour pushes for an INT/LONG/FLOAT line
+    data = line + b"\n."
+    py, c = OBSERVED[line]
+    assert same(_pushed(pickle._Unpickler, data), py)  # type: ignore[attr-defined]
+    got = _pushed(_pickle.Unpickler, data)
+    if c == PLATFORM:  # this host's C long decides: Windows 32-bit raises, 64-bit reads it
+        long_bits = struct.calcsize("l") * 8
+        assert got == RAISES if long_bits == 32 else isinstance(got, int)
+    else:
+        assert same(got, c)
+    assert (decode(data).stop_reason is StopReason.MALFORMED) == (py == c == RAISES)
 
 
 def test_persid_with_a_backslash_loads_in_both() -> None:
