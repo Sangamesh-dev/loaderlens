@@ -2,7 +2,7 @@ import pickle
 
 import pytest
 
-from loaderlens.decoder import decode
+from loaderlens.decoder import Op, StopReason, decode
 
 
 def test_decode_simple_dict() -> None:
@@ -46,3 +46,132 @@ def test_decode_stops_at_first_stop() -> None:
 def test_decode_garbage_is_incomplete() -> None:
     r = decode(b"\xff\xfe\xfd")
     assert not r.complete and r.error
+
+
+# --- Step 4: raw-byte arguments (ADR 0003), matching pickle._Unpickler at CPython v3.12.10 ---
+
+
+def _only(data: bytes, name: str) -> Op:
+    ops = [o for o in decode(data).ops if o.name == name]
+    assert len(ops) == 1, decode(data)
+    return ops[0]
+
+
+def test_global_arg_is_raw_tuple_without_escape_decoding() -> None:
+    # Regression: pickletools escape-decoded this to the joined string 'builtins open'.
+    op = _only(b"cbuilt\\x69ns\nopen\n.", "GLOBAL")
+    assert op.arg == ("built\\x69ns", "open")
+    assert op.raw == b"built\\x69ns\nopen\n"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (b"cbuiltins\nop en\n.", ("builtins", "op en")),  # space stays inside the name
+        ("cb\u00fc\nx\n.".encode(), ("b\u00fc", "x")),  # GLOBAL decodes utf-8
+        (b"c\nopen\n.", ("", "open")),  # empty module line
+    ],
+)
+def test_global_args_edge_cases(data: bytes, expected: tuple[str, str]) -> None:
+    assert _only(data, "GLOBAL").arg == expected
+
+
+def test_global_invalid_utf8_is_malformed_and_not_emitted() -> None:
+    r = decode(b"cbu\xffx\nopen\n.")
+    assert r.stop_reason is StopReason.MALFORMED and r.ops == ()
+
+
+def test_inst_arg_is_ascii_tuple() -> None:
+    assert _only(b"(ibuiltins\nlen\n.", "INST").arg == ("builtins", "len")
+
+
+def test_inst_non_ascii_is_malformed() -> None:
+    r = decode("(ib\u00fc\nx\n.".encode())
+    assert r.stop_reason is StopReason.MALFORMED
+    assert [o.name for o in r.ops] == ["MARK"]
+
+
+def test_global_name_line_without_newline_at_eof() -> None:
+    # pickle._Unpickler.readline()[:-1] chops the last byte even without a newline, then
+    # calls find_class; the op is kept as _Unpickler sees it and the stream is TRUNCATED.
+    r = decode(b"cbuiltins\nopenX")
+    assert r.stop_reason is StopReason.TRUNCATED
+    assert r.ops[-1].name == "GLOBAL" and r.ops[-1].arg == ("builtins", "open")
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (b"\x80\x04\x8c\x08builtins\x8c\x04open\x93.", "builtins"),
+        (b"Vbuilt\\u0069ns\n.", "builtins"),  # UNICODE is raw-unicode-escape decoded
+        (b"\x8c\x03\xed\xa0\x80.", "\ud800"),  # SHORT_BINUNICODE uses surrogatepass
+        (b"X\x02\x00\x00\x00ab.", "ab"),
+        (b"\x8d\x02\x00\x00\x00\x00\x00\x00\x00ab.", "ab"),
+    ],
+)
+def test_unicode_operands(data: bytes, expected: str) -> None:
+    assert decode(data).ops[0 if data[0] != 0x80 else 1].arg == expected
+
+
+@pytest.mark.parametrize(
+    ("op_bytes", "index"),
+    [
+        (b"p00\n", 0),  # pickletools returned False here
+        (b"p01\n", 1),  # ... and True here
+        (b"p1_0\n", 10),
+        (b"p 3\n", 3),
+        (b"p+4\n", 4),
+        (b"q\xff", 255),
+        (b"r\x70\x11\x01\x00", 70000),
+        (b"g7\n", 7),
+        (b"h\x00", 0),
+        (b"j\x00\x01\x00\x00", 256),
+    ],
+)
+def test_memo_indices_are_ints(op_bytes: bytes, index: int) -> None:
+    op = decode(b"N" + op_bytes + b".").ops[1]
+    assert type(op.arg) is int and op.arg == index
+    assert op.raw == op_bytes[1:]
+
+
+def test_memoize_has_no_arg() -> None:
+    op = decode(b"N\x94.").ops[1]
+    assert op.name == "MEMOIZE" and op.arg is None and op.raw == b""
+
+
+def test_non_decimal_put_is_malformed() -> None:
+    assert decode(b"Np0x1\n.").stop_reason is StopReason.MALFORMED
+
+
+# --- stop reasons ---
+
+
+@pytest.mark.parametrize(
+    ("data", "reason", "last_op"),
+    [
+        (b"\x80\x02N.", StopReason.STOP, "STOP"),
+        (b"", StopReason.TRUNCATED, None),
+        (b"\x80\x02N", StopReason.TRUNCATED, "NONE"),
+        (b"\x80\x02X\x05\x00\x00\x00ab", StopReason.TRUNCATED, "PROTO"),
+        (b"\x80\x06K\x01.", StopReason.UNSUPPORTED_PROTOCOL, "PROTO"),
+        (b"\x80\x05\x97.", StopReason.BUFFER_OPCODE, "NEXT_BUFFER"),
+        (b"\x80\x05C\x01a\x98.", StopReason.BUFFER_OPCODE, "READONLY_BUFFER"),
+        (b"\x80\x02\xff.", StopReason.INVALID_OPCODE, "PROTO"),
+        (b"Ix1\n.", StopReason.MALFORMED, None),
+    ],
+)
+def test_stop_reasons(data: bytes, reason: StopReason, last_op: str | None) -> None:
+    r = decode(data)
+    assert r.stop_reason is reason
+    assert r.complete is (reason is StopReason.STOP)
+    assert (r.ops[-1].name if r.ops else None) == last_op
+
+
+def test_op_budget_stop_reason() -> None:
+    r = decode(pickle.dumps(list(range(1000)), protocol=2), max_ops=10)
+    assert r.stop_reason is StopReason.OP_BUDGET
+
+
+def test_trailing_bytes_after_stop_are_ignored() -> None:
+    r = decode(b"N.cbuiltins\nlen\n.")
+    assert r.stop_reason is StopReason.STOP and [o.name for o in r.ops] == ["NONE", "STOP"]
