@@ -1,0 +1,290 @@
+"""Differential oracle for the VM (PLAN Task 3): the VM's effects, find_class lookups and stop
+against what pickle._Unpickler and C _pickle.Unpickler really do, per flavour.
+
+Safety: find_class NEVER returns a real object. It returns a Recorder stub: a fresh class that
+records every invocation the unpickler makes on it (call, __new__, __setstate__, append, extend,
+add, __setitem__) and returns another stub. persistent_load records and returns a stub. Nothing
+real is imported, resolved or called; every input is built in this file.
+"""
+
+import _pickle
+import copyreg
+import io
+import pickle
+import struct
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from canaries import call_pickle, canary_reduce
+from test_vm import P2, P4, bu, g, su
+
+from loaderlens.decoder import StopReason, decode
+from loaderlens.vm import DYNAMIC, CallEffect, Limits, VMResult, run_streams
+
+pytestmark = pytest.mark.oracle
+
+EXT_KEYS = {5: ("loaderlens_test", "ext_target"), 261: ("loaderlens_test", "ext_target2")}
+NAME_SOURCE = "loaderlens_test.name_source"  # a stub that returns a real str (dynamic STACK_GLOBAL)
+
+
+class _Recorder:
+    def __init__(self) -> None:
+        self.events: list[tuple[str, str]] = []
+        self.lookups: list[tuple[str, str]] = []
+
+    def record(self, kind: str, label: str) -> int:
+        self.events.append((kind, label))
+        return len(self.events) - 1
+
+
+class _Method:
+    """A method that records on class access (the class is the target) and on instance access
+    (the instance's class is the target), like VM labels."""
+
+    def __init__(self, kind: str) -> None:
+        self.kind = kind
+
+    def __get__(self, obj: object, owner: Any) -> Any:
+        def call(*args: object, **kwargs: object) -> None:
+            owner._rec.record(self.kind, owner.label)
+
+        return call
+
+
+class _Meta(type):
+    label: str
+    _rec: _Recorder
+
+    def __call__(cls, *args: object, **kwargs: object) -> Any:
+        n = cls._rec.record("call", cls.label)
+        return "dyn_name" if cls.label == NAME_SOURCE else _stub(cls._rec, f"<result of #{n}>")
+
+    def __setitem__(cls, key: object, value: object) -> None:
+        cls._rec.record("setitem", cls.label)
+
+    def __iter__(cls) -> Iterator[object]:
+        return iter(())
+
+    def keys(cls) -> list[object]:
+        return []
+
+
+def _stub(rec: _Recorder, label: str) -> Any:
+    def new(cls: Any, *args: object, **kwargs: object) -> object:
+        rec.record("new", cls.label)
+        return object.__new__(cls)
+
+    def call(self: object, *args: object, **kwargs: object) -> Any:
+        n = rec.record("call", type(self).label)  # type: ignore[attr-defined]
+        return _stub(rec, f"<result of #{n}>")
+
+    def setitem(self: object, key: object, value: object) -> None:
+        rec.record("setitem", type(self).label)  # type: ignore[attr-defined]
+
+    ns: dict[str, Any] = {"label": label, "_rec": rec, "__new__": new, "__call__": call}
+    ns["__setitem__"] = setitem
+    ns["__iter__"] = lambda self: iter(())
+    for kind in ("append", "extend", "add"):
+        ns[kind] = _Method(kind)
+    ns["__setstate__"] = _Method("setstate")
+    return _Meta("Stub", (), ns)
+
+
+def _recording(base: Any) -> Any:
+    class Recording(base):  # type: ignore[misc, valid-type]
+        def __init__(self, file: io.BytesIO) -> None:
+            super().__init__(file)
+            self.rec = _Recorder()
+
+        def find_class(self, module: str, name: str) -> Any:
+            self.rec.lookups.append((module, name))
+            label = f"{module}.{name}"
+            if (module, name) in EXT_KEYS.values():
+                self.rec.record("ext", label)  # reached only through EXT1/2/4
+            return _stub(self.rec, label)
+
+        def persistent_load(self, pid: object) -> Any:
+            n = self.rec.record("persistent_load", "")
+            return _stub(self.rec, f"<result of #{n}>")
+
+    return Recording
+
+
+REAL = {
+    "py_unpickler": _recording(pickle._Unpickler),  # type: ignore[attr-defined]
+    "c_pickle": _recording(_pickle.Unpickler),
+}
+
+KINDS = {
+    "REDUCE": {"call"},
+    "NEWOBJ": {"new"},
+    "NEWOBJ_EX": {"new"},
+    "OBJ": {"call", "new"},
+    "INST": {"call", "new"},
+    "BUILD": {"setstate"},
+    "APPEND": {"append", "extend"},  # C APPEND on a non-list calls extend([x])
+    "APPENDS": {"append", "extend"},
+    "SETITEM": {"setitem"},
+    "SETITEMS": {"setitem"},
+    "ADDITEMS": {"add"},
+    "EXT": {"ext"},
+    "PERSID": {"persistent_load"},
+    "BINPERSID": {"persistent_load"},
+}
+
+
+def _label(e: CallEffect) -> str | None:  # None: any label matches
+    if e.module == DYNAMIC or e.module.startswith("ext:") or e.module == "persistent_load":
+        return None
+    return e.module if e.module.startswith("<result of #") else f"{e.module}.{e.name}"
+
+
+def _lookup_ok(module: str, name: str, real: tuple[str, str]) -> bool:
+    if module == DYNAMIC:
+        return True
+    if module.startswith("ext:"):
+        return real in EXT_KEYS.values()
+    return (module, name) == real
+
+
+def compare(data: bytes, flavour: str) -> tuple[list[str], VMResult, str | None]:
+    """Every difference between the VM and the real unpickler on data, as text."""
+    vm = run_streams([decode(data)], flavour, Limits())  # type: ignore[arg-type]
+    u = REAL[flavour](io.BytesIO(data))
+    raised = None
+    try:
+        u.load()
+    except Exception as exc:  # the outcome is compared, not swallowed
+        raised = type(exc).__name__
+    events, lookups = u.rec.events, u.rec.lookups
+    out: list[str] = []
+    if vm.stop is StopReason.UNMODELLED_OPCODE:  # the VM stopped early: compare up to there
+        events, lookups = events[: len(vm.effects)], lookups[: len(vm.globals)]
+    elif (vm.stop is None) != (raised is None):
+        out.append(f"stop: vm {vm.stop}, real raised {raised}")
+    if len(events) != len(vm.effects):
+        out.append(f"effects: vm {len(vm.effects)}, real {len(events)} {events}")
+    for i, (e, (kind, label)) in enumerate(zip(vm.effects, events, strict=False)):
+        want = _label(e)
+        if kind not in KINDS[e.via] or (want is not None and want != label):
+            out.append(f"effect {i}: vm {e.via} {want}, real {kind} {label}")
+    pairs = zip(vm.globals, lookups, strict=False)
+    if len(lookups) != len(vm.globals) or not all(
+        _lookup_ok(x.module, x.name, r) for x, r in pairs
+    ):
+        out.append(f"globals: vm {[(x.module, x.name) for x in vm.globals]}, real {lookups}")
+    return out, vm, raised
+
+
+def frame(n: int) -> bytes:
+    return b"\x95" + struct.pack("<Q", n)
+
+
+MARKER = Path("never-opened")  # data only: find_class hands out stubs, so open() never runs
+OBJ = P2 + g("mod", "fn") + b")R"  # a call result: an object of unknown type
+CASES: dict[str, bytes] = {
+    "canary_global": canary_reduce(MARKER, via="GLOBAL"),
+    "canary_stack_global": canary_reduce(MARKER, via="STACK_GLOBAL"),
+    "canary_memo": canary_reduce(MARKER, via="MEMO"),
+    "call_pickle": call_pickle("decimal", "Decimal", "1"),
+    "getattr_chain": P2 + g("builtins", "getattr") + g("mod", "obj") + bu("attr") + b"\x86R)R.",
+    "stack_global_memo": P4 + su("builtins") + b"\x94" + su("open") + b"\x9400h\x00h\x01\x93)R.",
+    "stack_global_dynamic_str": P4 + su("mod") + g(*NAME_SOURCE.split(".")) + b")R\x93)R.",
+    "stack_global_object_operands": P4 + g("mod", "fn") + b")R" + su("name") + b"\x93)R.",
+    "stack_global_int_operands": P4 + b"K\x01K\x02\x93.",
+    "newobj": P2 + g("mod", "Cls") + b")\x81.",
+    "newobj_ex": P4 + g("mod", "Cls") + b")}\x92.",
+    "obj_args": b"(cmod\nCls\nI1\no.",
+    "obj_no_args": b"(cmod\nCls\no.",
+    "obj_empty_mark": b"(o.",
+    "inst_args": b"(I1\nimod\nCls\n.",
+    "inst_no_args": b"(imod\nCls\n.",
+    "inst_without_mark": b"imod\nCls\n.",
+    "build_newobj": P2 + g("mod", "Cls") + b")\x81}b.",
+    "build_obj_no_args": b"(cmod\nCls\no}b.",
+    "build_inst_no_args": b"(imod\nCls\n}b.",
+    "build_call_result": OBJ + b"}b.",
+    "build_global": P2 + g("mod", "Cls") + b"}b.",
+    "build_dict_empty_state": b"}Nb.",
+    "build_dict_nonempty_state": b"}(I1\nI2\ndb.",
+    "build_dict_unknown_state": b"}cmod\nfn\n)Rb.",
+    "ext1": P2 + b"\x82\x05)R.",
+    "ext2": P2 + b"\x83\x05\x01N.",
+    "ext_zero": P2 + b"\x82\x00.",
+    "ext_unregistered": P2 + b"\x82\x07.",
+    "persid": b"Pabc\n.",
+    "persid_called": b"Pabc\n)R.",
+    "binpersid": P2 + bu("abc") + b"Q.",
+    "append_object": OBJ + b"Na.",
+    "appends_object": OBJ + b"(NNe.",
+    "appends_object_empty": OBJ + b"(e.",
+    "appends_tuple_empty": b")(e.",
+    "setitem_object": OBJ + b"NNs.",
+    "setitems_object": OBJ + b"(NNNNu.",
+    "setitems_object_odd": OBJ + b"(NNNu.",
+    "additems_object": P4 + g("mod", "fn") + b")R(NN\x90.",
+    "additems_object_empty": P4 + g("mod", "fn") + b")R(\x90.",
+    "builtin_container_methods": b"](NNe0}NNs0N.",
+    "nested_containers": pickle.dumps({"a": [1, (2, {3}), frozenset({4})], "b": {"c": [[]]}}, 4),
+    "nested_marks": b"((I1\nI2\nl(I3\ntl.",
+    "dict_list_key": P4 + b"](]]d.",
+    "dict_odd": b"(I1\nd.",
+    "negative_put_after_effect": OBJ + b"p-1\n.",
+    "memo_missing": P2 + b"h\x03.",
+    "frame_overflow": P4 + frame(100) + b"N.",
+    "frame_inside_frame": P4 + frame(10) + frame(1) + b"N.",
+    "frame_straddle": P4 + frame(3) + bu("a") + b".",
+    "frame_straddle_at_operand_start": P4 + frame(1) + bu("a") + b".",
+    "frame_inside_frame_straddle": P4 + frame(9) + frame(3) + bu("a") + b".",
+    "truncated_after_effect": OBJ,
+    "reduce_list_args": P2 + g("mod", "fn") + b"]R.",
+    "reduce_object_args": P2 + g("mod", "gn") + g("mod", "fn") + b")RR.",
+    "reduce_on_none": b"NN)R.",
+    "empty_module_line": b"c\nopen\nN.",
+    "global_no_final_newline": b"cbuiltins\nopen",
+    "unsupported_protocol": b"\x80\x06N.",
+    "non_ascii_string": b"S'\\xe9'\n.",
+}
+
+# Documented over-approximations: the VM reports more than the loader does, never less. Each line
+# is in List C. A case here that starts to match fails, so the table cannot go stale.
+_DYN = "non-str STACK_GLOBAL objects: VM reports <dynamic> (could be str); loader raises"
+_EXT = "unregistered EXT code: VM can't see the loader's copyreg registry; loader raises"
+KNOWN: dict[tuple[str, str], str] = {
+    ("ext_unregistered", "py_unpickler"): _EXT,
+    ("ext_unregistered", "c_pickle"): _EXT,
+    ("stack_global_object_operands", "py_unpickler"): _DYN,
+    ("stack_global_object_operands", "c_pickle"): _DYN,
+    ("reduce_object_args", "c_pickle"): "object as REDUCE args: VM reports the call (could be "
+    "a tuple); C raises TypeError for a non-tuple",
+}
+
+
+@pytest.fixture(autouse=True)
+def _ext_registry() -> Iterator[None]:
+    for code, key in EXT_KEYS.items():
+        copyreg.add_extension(*key, code)  # type: ignore[attr-defined]
+    try:
+        yield
+    finally:
+        for code, key in EXT_KEYS.items():
+            copyreg.remove_extension(*key, code)  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("flavour", sorted(REAL))
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_vm_matches_real_unpickler(case: str, flavour: str) -> None:
+    diffs, _, _ = compare(CASES[case], flavour)
+    if (case, flavour) in KNOWN:
+        assert diffs, f"{case}/{flavour} now matches: drop it from KNOWN"
+    else:
+        assert diffs == []
+
+
+def test_recorder_never_resolves_a_real_object() -> None:
+    u = REAL["c_pickle"](io.BytesIO(canary_reduce(MARKER, via="GLOBAL")))
+    result = u.load()
+    assert type(result).__name__ == "_Meta" and not MARKER.exists()
+    assert u.rec.events == [("call", "builtins.open")]

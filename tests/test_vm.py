@@ -217,11 +217,26 @@ def test_new_frame_inside_a_frame_per_flavour() -> None:
     assert vm(data, "c_pickle").stop is None
 
 
-def test_op_straddling_a_frame_end_is_unmodelled_in_python() -> None:
+@pytest.mark.parametrize("flavour", FLAVOURS)
+def test_op_straddling_a_frame_end_is_unmodelled(flavour: str) -> None:
+    # py raises; C over a file object loses the frame's tail, over a bytes buffer it reads on
     data = P4 + b"\x95" + (3).to_bytes(8, "little") + bu("a") + b"."
-    py = vm(data, "py_unpickler")
-    assert (py.stop, py.stop_pos) == (StopReason.UNMODELLED_OPCODE, 11)
-    assert vm(data, "c_pickle").stop is None
+    r = vm(data, flavour)
+    assert (r.stop, r.stop_pos) == (StopReason.UNMODELLED_OPCODE, 11)
+
+
+def test_c_frame_inside_a_frame_starts_a_new_frame() -> None:
+    data = P4 + b"\x95" + (9).to_bytes(8, "little") + b"\x95" + (3).to_bytes(8, "little") + bu("a")
+    r = vm(data + b".", "c_pickle")
+    assert (r.stop, r.stop_pos) == (StopReason.UNMODELLED_OPCODE, 20)
+
+
+def test_inst_without_mark_per_flavour() -> None:
+    py = vm(b"imod\nCls\n.", "py_unpickler")  # find_class, then pop_mark raises
+    assert [(x.module, x.name) for x in py.globals] == [("mod", "Cls")]
+    assert (py.stop, py.stop_pos) == (StopReason.MALFORMED, 0)
+    c = vm(b"imod\nCls\n.", "c_pickle")  # _pickle.c load_inst looks for the MARK first
+    assert (c.globals, c.stop, c.stop_pos) == ((), StopReason.MALFORMED, 0)
 
 
 def test_reduce_args_must_be_a_tuple_in_c() -> None:

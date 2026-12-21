@@ -293,7 +293,7 @@ class _Machine:
         self.stack: list[Value] = []
         self.marks: list[int] = []
         self.memo: dict[int, Value] = {}
-        self.frame_end: int | None = None  # py_unpickler's current frame
+        self.frame_end: int | None = None  # end offset of the current frame
         ops = list(result.ops)
         stop = None
         if result.stop_reason is not StopReason.STOP:
@@ -331,7 +331,9 @@ class _Machine:
             if op.pos >= self.frame_end:
                 self.frame_end = None
             elif end > self.frame_end:
-                raise self._unmodelled("op crosses the end of a frame (pickle.py _Unframer)")
+                raise self._unmodelled(
+                    "op crosses a frame end: py raises, C over a file loses bytes"
+                )
         if name in _CONSTS:
             self.push(Const(op.arg))
         elif name in _STRINGS:
@@ -402,6 +404,8 @@ class _Machine:
             module, qualname = (str(x) for x in op.arg)
             if self.flavour == "c_pickle" and not (module and qualname):
                 raise self._malformed("C _pickle rejects an empty line (bad_readline)")
+            if name == "INST" and self.flavour == "c_pickle" and not self.marks:
+                raise self._malformed("no MARK (_pickle.c load_inst checks before find_class)")
             ref = self.find_class(module, qualname)
             if name == "GLOBAL":
                 self.push(ref)
@@ -482,8 +486,7 @@ class _Machine:
         if self.flavour == "c_pickle":
             if end + length > size:  # _pickle.c load_frame reads the whole frame up front
                 raise self._malformed("pickle data was truncated")
-            return
-        if self.frame_end is not None and self.frame_end > end:
+        elif self.frame_end is not None and self.frame_end > end:
             raise self._malformed("beginning of a new frame before end of current frame")
         self.frame_end = end + length
 
