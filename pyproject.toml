@@ -13,10 +13,16 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "mypy"]
-# Real loaders, used ONLY by tests marked `oracle` (deselected by default). Pins match docs/LOADER_MATRIX.md.
-# CPU-only torch: install with
-#   pip install -e ".[oracle]" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
-oracle = ["torch==2.15.0", "numpy==2.5.5", "joblib==1.6.0", "pandas==3.1.2"]
+# Real loaders, used ONLY by tests marked `oracle` (deselected by default), each in its own venv (ADR 0005).
+# oracle-215: the docs/LOADER_MATRIX.md pins. CPU-only torch:
+#   python -m venv .venv-oracle-215
+#   .venv-oracle-215\Scripts\python -m pip install -e ".[dev,oracle-215]" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+oracle-215 = ["torch==2.15.0", "numpy==2.5.5", "joblib==1.6.0", "pandas==3.1.2"]
+# oracle-251: torch 2.5.1 for matrix row T8. torch 2.5.1 declares no numpy requirement, so numpy/joblib/pandas
+# stay on the oracle-215 pins: only torch differs between the two venvs. CPU-only torch:
+#   python -m venv .venv-oracle-251
+#   .venv-oracle-251\Scripts\python -m pip install -e ".[dev,oracle-251]" --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+oracle-251 = ["torch==2.5.1", "numpy==2.5.5", "joblib==1.6.0", "pandas==3.1.2"]
 
 [project.scripts]
 loaderlens = "loaderlens.__main__:main"

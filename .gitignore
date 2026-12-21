@@ -2,6 +2,8 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv-oracle-215/
+.venv-oracle-251/
 venv/
 build/
 dist/
