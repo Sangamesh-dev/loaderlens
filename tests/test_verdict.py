@@ -52,8 +52,9 @@ def test_sink_is_highest_whatever_the_outcome(outcome: Outcome) -> None:
 
 
 def _pv(key: str, effect: Effect, outcome: Outcome) -> ProfileVerdict:
-    return ProfileVerdict(key=key, row=key[:2], version="2.15.0", mode="m", effect=effect,
-                          outcome=outcome)
+    return ProfileVerdict(
+        key=key, row=key[:2], version="2.15.0", mode="m", effect=effect, outcome=outcome
+    )
 
 
 def test_profile_verdict_severity_is_derived() -> None:
@@ -81,6 +82,9 @@ def test_vector_with_only_not_applicable_profiles_has_no_summary() -> None:
 
 
 def test_vector_of_unanalyzable_is_not_clean() -> None:
-    v = VerdictVector(path="x.pt", verdicts=(_pv("T1@2.15.0", Effect.NONE, Outcome.UNANALYZABLE),),
-                      not_applicable=())
+    v = VerdictVector(
+        path="x.pt",
+        verdicts=(_pv("T1@2.15.0", Effect.NONE, Outcome.UNANALYZABLE),),
+        not_applicable=(),
+    )
     assert v.worst() is Severity.MEDIUM

@@ -163,3 +163,45 @@ def test_memo_indices_predict_real_lookup(tmp_path: Path, case: str, unpickler: 
     data = _sg(*MEMO_CASES[case], marker)
     _, outcome = _real(PY if unpickler == "py" else C, data)
     assert (outcome == "ok" and marker.exists()) == _predict(data), outcome
+
+
+# What each unpickler makes of lines our decoder refuses: INT/LONG literals (tests/test_decoder.py
+# INT_DIFFERS / LEADING_ZERO), a one-quote STRING, a non-ASCII PERSID. Nothing is resolved.
+INT_OBSERVED = {
+    b"I0x10\n.": (16, 16),
+    b"I-0x1\n.": (-1, -1),
+    b"I0b11\n.": (3, 3),
+    b"I0o17\n.": (15, 15),
+    b"L0x10L\n.": (16, 16),
+    b"I010\n.": ("ValueError", 8),  # _pickle.c INT: strtol base 0 reads octal
+    b"I-010\n.": ("ValueError", -8),
+    b"L010L\n.": ("ValueError", "ValueError"),
+    b"I0_1\n.": ("ValueError", "ValueError"),
+    b"I+01\n.": ("ValueError", 1),  # "01" is True only as the exact line
+    b"I-01\n.": ("ValueError", -1),
+    b"I 01\n.": ("ValueError", 1),
+    b"S'\n.": ("UnpicklingError", "UnpicklingError"),  # pickletools read it as ""
+    b"P\xc3\xa9\n.": ("UnpicklingError", "UnpicklingError"),  # PERSID is ASCII
+}
+
+
+@pytest.mark.parametrize("data", sorted(INT_OBSERVED))
+def test_int_literal_forms_observed(data: bytes) -> None:
+    seen = []
+    for cls in (pickle._Unpickler, _pickle.Unpickler):  # type: ignore[attr-defined]
+        try:
+            seen.append(cls(io.BytesIO(data)).load())
+        except Exception as e:  # the outcome is asserted on
+            seen.append(type(e).__name__)
+    assert tuple(seen) == INT_OBSERVED[data]
+    assert decode(data).stop_reason is StopReason.MALFORMED  # ours: fail-closed
+
+
+def test_persid_with_a_backslash_loads_in_both() -> None:
+    # pickletools escape-decodes PERSID and refused this; both loaders read it as ASCII
+    data = b"P\\x\n."
+    for cls in (pickle._Unpickler, _pickle.Unpickler):  # type: ignore[attr-defined]
+        u = cls(io.BytesIO(data))
+        u.persistent_load = lambda pid: ("pid", pid)  # never resolves anything
+        assert u.load() == ("pid", "\\x")
+    assert decode(data).ops[0].arg == "\\x"

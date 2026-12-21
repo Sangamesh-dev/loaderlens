@@ -4,7 +4,8 @@ pickletools is used ONLY as the opcode table (codes, names, argument readers for
 that we do not parse ourselves). The arguments that decide what a loader resolves (GLOBAL and
 INST lines, the UNICODE-family operands that feed STACK_GLOBAL, memo indices) are parsed from raw
 bytes exactly as CPython's pure-Python pickle._Unpickler reads them (Lib/pickle.py at v3.12.10;
-ADR 0003). STRING-family and PERSID operands keep pickletools' reading; Op.raw has their bytes.
+ADR 0003), and so is PERSID (ASCII, L1288). STRING-family operands keep pickletools' reading;
+Op.raw has their bytes.
 """
 
 import io
@@ -27,6 +28,9 @@ class StopReason(StrEnum):
     UNSUPPORTED_PROTOCOL = "UNSUPPORTED_PROTOCOL"
     BUFFER_OPCODE = "BUFFER_OPCODE"
     INVALID_OPCODE = "INVALID_OPCODE"
+    # set by the VM (vm.py), never by decode()
+    LIMIT_EXCEEDED = "LIMIT_EXCEEDED"
+    UNMODELLED_OPCODE = "UNMODELLED_OPCODE"
 
 
 @dataclass(frozen=True)
@@ -42,6 +46,7 @@ class DecodeResult:
     ops: tuple[Op, ...]  # kept whatever the stop reason
     stop_reason: StopReason
     error: str | None
+    size: int  # len(data): C _pickle reads FRAME bytes even past STOP
 
     @property
     def complete(self) -> bool:
@@ -112,6 +117,8 @@ def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, boo
         return _decode(_read(f, n, name), "utf-8", name, "surrogatepass"), False
     if name == "UNICODE":  # pickle.py L1401: str(self.readline()[:-1], 'raw-unicode-escape')
         return _decode(_line(f, name)[:-1], "raw-unicode-escape", name), False
+    if name == "PERSID":  # pickle.py L1288 and _pickle.c: ASCII, no escapes (pickletools unescapes)
+        return _decode(_line(f, name)[:-1], "ascii", name), False
     if name in ("PUT", "GET"):
         return _int_line(f, name), False
     if name in ("BINPUT", "BINGET"):
@@ -120,13 +127,24 @@ def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, boo
         return struct.unpack("<I", _read(f, 4, name))[0], False
     if info.arg is None:
         return None, False
+    start = f.tell()
     try:
-        return info.arg.reader(f), False
+        arg = info.arg.reader(f)
     except Exception as e:  # pickletools readers raise ValueError and friends on bad input
         msg = str(e)
         hit = any(h in msg for h in _TRUNCATION_HINTS)
         reason = StopReason.TRUNCATED if hit else StopReason.MALFORMED
         raise _Stop(reason, f"{name}: {type(e).__name__}: {msg}") from e
+    line = f.getvalue()[start : f.tell()]
+    if name == "STRING" and len(line) < 3:  # pickle.py load_string: needs both quote chars
+        raise _Stop(StopReason.MALFORMED, f"{name}: argument must be quoted")
+    if name in ("INT", "LONG"):
+        # pickletools reads base 10; pickle.py reads int(text, 0), which rejects "010", while
+        # _pickle.c INT reads it as octal 8: no value is right, so refuse (tests/test_decoder.py)
+        digits = line.strip().lstrip(b"+-").rstrip(b"L")
+        if digits.startswith(b"0") and arg and not (name == "INT" and line == b"01\n"):
+            raise _Stop(StopReason.MALFORMED, f"{name}: leading zero in {digits!r}")
+    return arg, False
 
 
 def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult:
@@ -135,7 +153,7 @@ def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult:
     f = io.BytesIO(data)
 
     def stop(reason: StopReason, error: str | None) -> DecodeResult:
-        return DecodeResult(tuple(ops), reason, error)
+        return DecodeResult(tuple(ops), reason, error, len(data))
 
     while True:
         pos = f.tell()
