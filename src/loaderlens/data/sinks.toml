@@ -455,7 +455,8 @@ module = "collections"
 name = "OrderedDict"
 class = "allowlisted"
 source = "https://github.com/python/cpython/blob/v3.12.10/Lib/collections/__init__.py#L83"
-note = "also torch/_weights_only_unpickler.py#L181 at v2.15.0"
+note = "a class; also torch/_weights_only_unpickler.py#L181 at v2.15.0"
+instance = true
 
 [[entry]]
 module = "numpy"
@@ -1408,3 +1409,60 @@ name = "get_attribute"
 class = "known_gadget"
 source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 135, primitive Helper"
 note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "builtins"
+name = "set"
+class = "allowlisted"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L3160"
+note = "SETBUILTIN(\"set\", &PySet_Type); Module._non_persistent_buffers_set"
+instance = true
+
+[[entry]]
+module = "torch.nn.modules.linear"
+name = "Linear"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/linear.py#L53"
+note = "NEWOBJ: no __new__ (object.__new__); BUILD: Module.__setstate__ module.py#L1933 updates __dict__"
+
+[[entry]]
+module = "torch.nn.modules.conv"
+name = "Conv2d"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/conv.py#L388"
+note = "BUILD: _ConvNd.__setstate__ conv.py#L219 sets padding_mode, then Module.__setstate__"
+
+[[entry]]
+module = "torch.nn.modules.activation"
+name = "ReLU"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/activation.py#L104"
+note = "BUILD: Module.__setstate__ module.py#L1933"
+
+[[entry]]
+module = "torch.nn.modules.batchnorm"
+name = "BatchNorm1d"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/batchnorm.py#L306"
+note = "BUILD: Module.__setstate__ module.py#L1933"
+
+[[entry]]
+module = "torch.nn.modules.container"
+name = "Sequential"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/container.py#L59"
+note = "BUILD: Module.__setstate__ module.py#L1933"
+
+[[entry]]
+module = "torch.nn.modules.rnn"
+name = "LSTM"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/rnn.py#L831"
+note = "BUILD: RNNBase.__setstate__ rnn.py#L419 rebuilds weight-name lists, then Module.__setstate__"
+
+[[entry]]
+module = "torch.nn.modules.sparse"
+name = "Embedding"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/sparse.py#L14"
+note = "BUILD: Module.__setstate__ module.py#L1933"

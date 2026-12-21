@@ -28,6 +28,9 @@ _ALIASES = {
     "_pickle": "pickle",
 }
 _RESULT = re.compile(r"<result of #(\d+)>")
+# the container methods pickle runs on an object it built (load_setitem(s), load_append(s),
+# load_additems, load_build): on an instance of a class, they are that class's own methods
+_METHODS = {"SETITEM", "SETITEMS", "APPEND", "APPENDS", "ADDITEMS", "BUILD"}
 
 
 class CallableClass(StrEnum):
@@ -53,17 +56,33 @@ def normalize(module: str, name: str) -> tuple[str, str]:
     return _ALIASES.get(module, module), name
 
 
-def load_seed_entries() -> list[dict[str, str]]:
-    entries: list[dict[str, str]] = tomllib.loads(SEEDS.read_text(encoding="utf-8"))["entry"]
+def load_seed_entries() -> list[dict[str, str | bool]]:
+    entries: list[dict[str, str | bool]] = tomllib.loads(SEEDS.read_text(encoding="utf-8"))["entry"]
     return entries
+
+
+@functools.cache
+def _seeds() -> tuple[dict[str, str | bool], ...]:
+    return tuple(load_seed_entries())  # the file is read once per process
 
 
 @functools.cache
 def _index() -> dict[str, tuple[CallableClass, str]]:
     return {
-        f"{e['module']}.{e['name']}": (CallableClass(e["class"]), e["source"])
-        for e in load_seed_entries()
+        f"{e['module']}.{e['name']}": (CallableClass(str(e["class"])), str(e["source"]))
+        for e in _seeds()
     }
+
+
+@functools.cache
+def _classes() -> frozenset[str]:
+    """Allowlisted entries marked `instance = true`: classes, so calling one returns an
+    instance whose container methods are the class's own."""
+    return frozenset(
+        f"{e['module']}.{e['name']}"
+        for e in _seeds()
+        if e.get("instance") is True and e["class"] == CallableClass.ALLOWLISTED
+    )
 
 
 def classify_name(module: str, name: str) -> tuple[CallableClass, str | None]:
@@ -123,18 +142,24 @@ def resolve(effects: Sequence[CallEffect]) -> tuple[ResolvedCallable, ...]:
     `<result of #k>` names effects[k]). A call on a folded getattr/__import__ result is
     classified as the callee the chain reaches; anything unfoldable stays UNKNOWN."""
     done: list[_Folded | None] = []
+    made: list[tuple[str, str] | None] = []  # the allowlisted class an effect instantiated
     out = []
     for e in effects:
         module, name = e.module, e.name
         m = _RESULT.fullmatch(module)
         if m and int(m[1]) < len(done):
-            target = done[int(m[1])]
+            k = int(m[1])
+            target = done[k]
             if target and target[1]:  # calling a module is no call; it stays unknown
                 module, name = target
+            elif e.via in _METHODS and (made_k := made[k]):
+                module, name = made_k
         module, name = normalize(module, name)
         cls, source = classify_name(module, name)
         out.append(ResolvedCallable(e, module, name, cls, source))
         done.append(_returns(module, name, e.const_args, done))
+        calls = e.via in ("REDUCE", "INST", "OBJ") and f"{module}.{name}" in _classes()
+        made.append((module, name) if calls else None)
     return tuple(out)
 
 

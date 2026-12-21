@@ -261,3 +261,30 @@ def test_a_prefix_that_is_a_sink_or_gadget_classifies_the_name(
 
 def test_an_allowlisted_prefix_does_not_allowlist_its_attributes() -> None:
     assert classify_name("collections", "OrderedDict.fromkeys") == (U, None)
+
+
+# --- methods on what an allowlisted class returns -------------------------------------------
+
+ORDERED = g("collections", "OrderedDict") + b")R"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [ORDERED + b"S'a'\nI1\ns.", ORDERED + b"(S'a'\nI1\nu.", ORDERED + b"}b."],
+)
+def test_a_method_on_an_allowlisted_class_instance_is_allowlisted(data: bytes) -> None:
+    *_, last = resolve(vm(data).effects)
+    assert (last.module, last.name, last.cls) == ("collections", "OrderedDict", A)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        ORDERED + b")R.",  # calling the instance is not one of its container methods
+        g("torch._utils", "_rebuild_tensor_v2") + b")RS'a'\nI1\ns.",  # a function's result
+        g("builtins", "eval") + b")RS'a'\nI1\ns.",
+    ],
+)
+def test_other_calls_on_a_result_stay_unknown(data: bytes) -> None:
+    last = resolve(vm(data).effects)[-1]
+    assert (last.module, last.cls) == ("<result of #0>", U)
