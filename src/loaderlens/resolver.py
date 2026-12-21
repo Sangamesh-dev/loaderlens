@@ -68,13 +68,20 @@ def _index() -> dict[str, tuple[CallableClass, str]]:
 
 def classify_name(module: str, name: str) -> tuple[CallableClass, str | None]:
     """The full dotted path, and for a dotted qualname also its final attribute on the part
-    before it ("x", "os.system" -> os.system): the more severe class wins."""
+    before it ("x", "os.system" -> os.system) and each prefix that is a sink or gadget
+    ("builtins", "eval.__call__" -> builtins.eval): the more severe class wins."""
     module, name = normalize(module, name)
-    keys = [f"{module}.{name}"]
+    full = f"{module}.{name}"
+    keys = [full]
     parts = name.split(".")
     if len(parts) > 1:
         keys.append(".".join(normalize(parts[-2], parts[-1])))
     hits = [_index()[k] for k in keys if k in _index()]
+    path = full.split(".")
+    for i in range(1, len(path)):  # an attribute of a sink or gadget reaches it (not of a safe one)
+        hit = _index().get(".".join(path[:i]))
+        if hit and hit[0] in (CallableClass.DIRECT_SINK, CallableClass.KNOWN_GADGET):
+            hits.append(hit)
     if not hits:
         return CallableClass.UNKNOWN, None
     return min(hits, key=lambda h: _RANK[h[0]])

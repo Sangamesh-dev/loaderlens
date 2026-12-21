@@ -239,3 +239,25 @@ def test_every_seed_entry_has_source() -> None:
         assert e["module"] and e["name"], e
     keys = [f"{e['module']}.{e['name']}" for e in entries]
     assert len(keys) == len(set(keys))
+
+
+@pytest.mark.parametrize(
+    ("module", "name", "cls", "cited"),
+    [
+        ("builtins", "eval.__call__", D, "builtins.eval"),
+        ("subprocess", "Popen.__init__", D, "subprocess.Popen"),
+        ("posix", "system.__call__", D, "os.system"),
+        ("builtins", "getattr.__call__", G, "builtins.getattr"),
+        ("torch", "load.__wrapped__", G, "torch.load"),
+    ],
+)
+def test_a_prefix_that_is_a_sink_or_gadget_classifies_the_name(
+    module: str, name: str, cls: CallableClass, cited: str
+) -> None:
+    got, source = classify_name(module, name)
+    entry = next(e for e in load_seed_entries() if f"{e['module']}.{e['name']}" == cited)
+    assert (got, source) == (cls, entry["source"])
+
+
+def test_an_allowlisted_prefix_does_not_allowlist_its_attributes() -> None:
+    assert classify_name("collections", "OrderedDict.fromkeys") == (U, None)
