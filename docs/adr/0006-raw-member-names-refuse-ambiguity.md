@@ -1,13 +1,14 @@
 # ADR 0006: Read raw member names and refuse ambiguity
 
-- **Status:** Accepted (raw names PLANNED, week 3; ambiguity refusal BUILT)
+- **Status:** Accepted; BUILT for the torch zip 2026-12-21 (PLAN Task 2b, commits 8b4dedb and 91e1528)
 - **Date:** 2026-12-12
+- **Amended:** 2026-12-21. Torch's record resolution is now observed; see "Amendment log" below.
 
 ## Context
 
 Different libraries test and read containers differently:
 
-- torch checks only the first 4 bytes for a zip and reads records through its C++ reader (T1). How that reader resolves the `<prefix>/data.pkl` record is UNVERIFIED.
+- torch checks only the first 4 bytes for a zip and reads records through its C++ reader (T1). How that reader resolves the `<prefix>/data.pkl` record was UNVERIFIED when this ADR was written. It is now observed by running real torch 2.15.0 and 2.5.1 on 23 crafted layouts (LOADER_MATRIX "Observed: torch zip record resolution"). The C++ source has still not been read.
 - numpy also accepts an empty-zip signature (N2).
 - transformers uses `zipfile.is_zipfile` (H1).
 
@@ -20,7 +21,9 @@ Python's `zipfile` normalises names: on Windows `\` becomes `/` in `ZipInfo.file
   - zero or several candidate records;
   - case-variant collisions;
   - records spread across several top-level prefixes;
-  - corrupt, encrypted or oversized members.
+  - data before the first record, or a central directory that is not where the end record says;
+  - corrupt, encrypted or oversized members, and names flagged UTF-8 that are not.
+- **Not applicable is not unanalyzable.** A file whose first 4 bytes are not `PK\x03\x04` raises `NotTorchZip` (the torch-zip profile does not apply), not `ContainerError`.
 - **Confirm with an oracle.** Oracle tests on real `torch.save` output confirm the layout (ADR 0005).
 
 ## Alternatives considered
@@ -31,15 +34,11 @@ Python's `zipfile` normalises names: on Windows `\` becomes `/` in `ZipInfo.file
 
 ## Consequences
 
-- **Already built** (`containers.open_torch_zip`):
-  - ambiguity refusal: several `data.pkl` records, case-insensitive;
-  - the 512 MiB member cap;
-  - wrapping of zip/zlib errors.
-- **Gaps in today's code:**
-  - it uses `namelist()`, not `orig_filename`;
-  - it accepts mixed top-level prefixes;
-  - its `constants.pkl` check is case-sensitive and not tied to the `data.pkl` prefix;
-  - "not a torch zip" and "corrupt/ambiguous" raise the same `ContainerError`, so `scan` must call `is_torch_zip` first to tell not-applicable apart from UNANALYZABLE.
-
-  All four are planned for week 3 (ARCHITECTURE.md §10).
+- **Built** (`containers.open_torch_zip`, `_torch_layout`): stored names (`orig_filename`) throughout, read by `ZipInfo`; a single top-level prefix; ambiguity refusal; the 512 MiB member cap; wrapping of zip/zlib/name-decoding errors; the `NotTorchZip`/`ContainerError` split.
+- **TorchScript detection stays case-sensitive**, tied to the prefix: exactly `<prefix>/constants.pkl`. Torch treats `archive/Constants.pkl` as an ordinary archive and loads `data.pkl` (observed), so a case-insensitive check would skip the record torch runs.
+- Tar members (T3–T5) and the other containers still have to follow this ADR when they are built.
 - Some benign but unusual archives will be reported `UNANALYZABLE`. That is the fail-closed price.
+
+## Amendment log
+
+- **2026-12-21:** marked BUILT for the torch zip. Replaced the UNVERIFIED record-resolution claim with the observed rules. Added refusal of data before the first record and of a misplaced central directory, plus the `NotTorchZip` split. Recorded why the TorchScript check stays case-sensitive.

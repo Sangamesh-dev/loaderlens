@@ -2,8 +2,9 @@
 
 pickletools is used ONLY as the opcode table (codes, names, argument readers for the ops below
 that we do not parse ourselves). The arguments that decide what a loader resolves (GLOBAL and
-INST lines, the str operands that feed STACK_GLOBAL, memo indices) are parsed from raw bytes
-exactly as CPython's pure-Python pickle._Unpickler reads them (Lib/pickle.py at v3.12.10; ADR 0003).
+INST lines, the UNICODE-family operands that feed STACK_GLOBAL, memo indices) are parsed from raw
+bytes exactly as CPython's pure-Python pickle._Unpickler reads them (Lib/pickle.py at v3.12.10;
+ADR 0003). STRING-family and PERSID operands keep pickletools' reading; Op.raw has their bytes.
 """
 
 import io
