@@ -21,6 +21,10 @@ Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `
 - The LLM is never in the detection path. Full verdicts must work with zero LLM calls.
 - Every factual claim in `docs/COMPETITORS.md` and `docs/LOADER_MATRIX.md` needs a citation (URL at a tag, or file:line at a tag) or an `UNVERIFIED` tag. No versions or behaviours from memory. Read library source at a release tag on GitHub; do not pip-install torch/numpy/joblib/pandas to research them.
 
+## Before any merge into master
+
+Spawn ONE fresh reviewer subagent that hasn't seen the session. Its question is always: find any input where LoaderLens reports less than the real loader executes, or reports CLEAN/SAFE where the loader would run non-allowlisted code. (Standing explicit request from the user, 2026-12-21.)
+
 ## Stop and ask the user before
 
 - adding any dependency beyond the dev extras (`pytest`, `ruff`, `mypy`)

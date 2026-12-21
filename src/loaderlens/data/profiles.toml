@@ -13,8 +13,10 @@ machine = "weights_only"
 weights_only = "torch-2.15.0"
 torchscript = "raise"
 persistent_load = "torch_storage"
+storage_reader = "torch-2.15.0"
 
 [profile.sources]
+storage_reader = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2186-L2228"
 container = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1567"
 machine = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1604-L1615"
 weights_only = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L320-L583"
@@ -31,8 +33,10 @@ machine = "pickle"
 passes = ["c_pickle"]
 torchscript = "jit_load"
 persistent_load = "torch_storage"
+storage_reader = "torch-2.15.0"
 
 [profile.sources]
+storage_reader = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2186-L2228"
 container = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1567"
 machine = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1616-L1623"
 passes = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2238-L2260"
@@ -49,8 +53,10 @@ machine = "pickle"
 passes = ["c_pickle"]
 torchscript = "jit_load"
 persistent_load = "torch_storage"
+storage_reader = "torch-2.5.1"
 
 [profile.sources]
+storage_reader = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1794-L1816"
 container = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1320"
 machine = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1272-L1273"
 passes = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1826-L1848"
@@ -67,8 +73,10 @@ machine = "weights_only"
 weights_only = "torch-2.5.1"
 torchscript = "jit_load"
 persistent_load = "torch_storage"
+storage_reader = "torch-2.5.1"
 
 [profile.sources]
+storage_reader = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1794-L1816"
 container = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1320"
 machine = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1349-L1359"
 weights_only = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L214-L412"
@@ -545,3 +553,33 @@ map = [
   ["pandas.core.indexes.numeric", "Float64Index", "pandas.core.indexes.base", "Index"],
   ["pandas.core.arrays.sparse.dtype", "SparseDtype", "pandas.core.dtypes.dtypes", "SparseDtype"],
 ]
+
+# torch's storage reader (persistent_load in _load) and the find_class that feeds it, at v2.15.0.
+# A persistent_load effect is SAFE_ONLY only for the id this reader accepts:
+#   (typename "storage", storage type, key: str, location: str, numel: int) and data/<key> exists
+[storage_reader."torch-2.15.0"]
+legacy_names = ["DoubleStorage", "FloatStorage", "HalfStorage", "LongStorage", "IntStorage", "ShortStorage", "CharStorage", "ByteStorage", "BoolStorage", "BFloat16Storage", "ComplexDoubleStorage", "ComplexFloatStorage", "QInt8Storage", "QInt32Storage", "QUInt8Storage", "QUInt4x2Storage", "QUInt2x4Storage"]  # find_class -> StorageType(name), any module
+untyped = ["torch.UntypedStorage", "torch.storage.UntypedStorage"]  # `storage_type is torch.UntypedStorage`
+
+[storage_reader."torch-2.15.0".sources]
+legacy_names = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/storage.py#L572-L596"
+untyped = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2199-L2202"
+typename = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2191-L2197"
+unpack = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2198"
+record = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2119-L2120"
+find_class = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2242-L2246"
+
+# torch's storage reader (persistent_load in _load) and the find_class that feeds it, at v2.5.1.
+# A persistent_load effect is SAFE_ONLY only for the id this reader accepts:
+#   (typename "storage", storage type, key: str, location: str, numel: int) and data/<key> exists
+[storage_reader."torch-2.5.1"]
+legacy_names = ["DoubleStorage", "FloatStorage", "HalfStorage", "LongStorage", "IntStorage", "ShortStorage", "CharStorage", "ByteStorage", "BoolStorage", "BFloat16Storage", "ComplexDoubleStorage", "ComplexFloatStorage", "QInt8Storage", "QInt32Storage", "QUInt8Storage", "QUInt4x2Storage", "QUInt2x4Storage"]  # find_class -> StorageType(name), any module
+untyped = ["torch.UntypedStorage", "torch.storage.UntypedStorage"]  # `storage_type is torch.UntypedStorage`
+
+[storage_reader."torch-2.5.1".sources]
+legacy_names = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/storage.py#L542-L566"
+untyped = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1803-L1806"
+typename = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1796-L1801"
+unpack = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1802"
+record = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1762-L1763"
+find_class = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1830-L1834"

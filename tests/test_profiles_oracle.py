@@ -2,8 +2,9 @@
 
 - weights_only=True: real torch.load on bytes built here. The real weights-only unpickler resolves
   only its own allowlist; the canaries' builtins.open is refused before it resolves.
-- weights_only=False: torch.load(pickle_module=<recorder>). Every find_class returns a recorder
-  stub and torch's persistent_load cannot replace the recorder's, so no real callable resolves.
+- weights_only=False: torch.load(pickle_module=<recorder>). Every find_class the recorder sees
+  returns a stub, so no real callable resolves. torch's own persistent_load runs (it only reads
+  zip records), fed by torch's own find_class remap of legacy storage names to StorageType.
 - P1: pandas.read_pickle with both of its unpicklers swapped for recorders (no persistent_load,
   as pandas sets none). Nothing real is resolved there either.
 
@@ -25,7 +26,19 @@ from typing import Any
 import pytest
 from canaries import PROTO2, clean_state_dict, torch_zip
 from test_benign_models import benign_objects
-from test_profiles import LIST_ARGS, MARKER, P1, PICKLE_CASES, T1, T2, T8, T8W, WO_CASES
+from test_profiles import (
+    LIST_ARGS,
+    MARKER,
+    P1,
+    PICKLE_CASES,
+    STORAGE_CASES,
+    T1,
+    T2,
+    T8,
+    T8W,
+    WO_CASES,
+    storage_want,
+)
 from test_vm import P2, bu, g
 from test_vm_oracle import REAL, covers
 
@@ -37,8 +50,12 @@ from loaderlens.vm import Limits, run_streams
 
 pytestmark = pytest.mark.oracle
 
-STORAGE = P2 + b"(" + bu("storage") + g("torch", "FloatStorage") + bu("0") + bu("cpu") + b"K\x01tQ."
-EXTRA_WO = {"storage_record": (STORAGE, {"archive/data/0": bytes(4)})}
+# where evaluate() claims no raise (the id is UNKNOWN, so later effects still count) but torch's
+# reader then fails: an over-report of the outcome only (List D); case -> observed exception
+OVER_REPORTED = {
+    "not_a_storage_type": "AttributeError",  # type object '...' has no attribute 'dtype'
+    "numel_not_int": "TypeError",  # "1" * 4 == "1111" reaches get_storage_from_record
+}
 
 
 def _torch() -> Any:
@@ -127,7 +144,7 @@ def test_allowlist_is_the_live_one() -> None:
 
 
 def _wo_cases() -> dict[str, tuple[bytes, dict[str, bytes]]]:
-    return {k: (data, {}) for k, (data, _) in WO_CASES.items()} | EXTRA_WO
+    return {k: (data, {}) for k, (data, _) in WO_CASES.items()}
 
 
 @pytest.mark.parametrize("case", sorted(_wo_cases()))
@@ -167,19 +184,15 @@ def test_benign_models_under_weights_only(tmp_path: Path) -> None:
 
 
 class _TorchRecorder(REAL["c_pickle"]):  # type: ignore[misc, valid-type]
-    """torch subclasses this (UnpicklerWrapper) and assigns its own persistent_load; the property
-    keeps the recorder's, so no storage type is ever resolved."""
+    """torch subclasses this (UnpicklerWrapper) and assigns its own persistent_load: the base
+    getset makes that assignment reach C _pickle, so torch's real storage reader runs."""
 
     last: Any = None
+    persistent_load = _pickle.Unpickler.__dict__["persistent_load"]
 
     def __init__(self, file: io.BytesIO, **kwargs: object) -> None:  # torch passes encoding=
         super().__init__(file)
         _TorchRecorder.last = self  # self is torch's UnpicklerWrapper subclass
-
-    def _pid(self, pid: object) -> Any:
-        return REAL["c_pickle"].persistent_load(self, pid)
-
-    persistent_load = property(lambda self: self._pid, lambda self, value: None)
 
 
 def _record_module() -> types.ModuleType:
@@ -189,8 +202,7 @@ def _record_module() -> types.ModuleType:
 
 
 def _pickle_cases() -> dict[str, bytes]:
-    cases = {k: data for k, (data, _) in PICKLE_CASES.items()}
-    return cases | {"storage_record": STORAGE}
+    return {k: data for k, (data, _) in PICKLE_CASES.items()}
 
 
 @pytest.mark.parametrize("case", sorted(_pickle_cases()))
@@ -210,6 +222,29 @@ def test_pickle_profile_matches_real_torch_load(case: str, tmp_path: Path) -> No
     (b,) = branches(profile, open_torch_zip(path), [decode(data)])
     ours = {f"{c.module}.{c.name}" for c in b.callables if c.effect.via == "REDUCE"}
     assert called == {x for x in ours if "<" not in x}, (called, ours)
+
+
+@pytest.mark.parametrize("weights_only", [True, False])
+@pytest.mark.parametrize("case", sorted(STORAGE_CASES))
+def test_storage_ids_match_torchs_real_reader(
+    case: str, weights_only: bool, tmp_path: Path
+) -> None:
+    keys = _keys()
+    key = keys[0] if weights_only else keys[1]
+    if case == "untyped_storage" and not weights_only:
+        pytest.skip("the recorder never resolves the real torch.storage.UntypedStorage class")
+    data, extra, _ = STORAGE_CASES[case]
+    path = torch_zip(tmp_path, data, extra=extra)
+    v = evaluate(load_profiles()[key], open_torch_zip(path), [decode(data)])
+    assert (v.effect, v.outcome) == storage_want(case, key)
+    if weights_only:
+        real = _load(path, weights_only=True)
+    else:
+        real = _load(path, weights_only=False, pickle_module=_record_module())
+    if case in OVER_REPORTED and v.outcome is Outcome.COMPLETES:
+        assert real is not None and real.startswith(OVER_REPORTED[case] + ": "), real
+        return
+    _check(v.outcome, v.notes, real)
 
 
 @pytest.mark.parametrize("weights_only", [True, False])

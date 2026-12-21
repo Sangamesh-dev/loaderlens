@@ -17,8 +17,8 @@ from loaderlens.containers import PickleStream, TorchZip
 from loaderlens.decoder import DecodeResult, StopReason
 from loaderlens.resolver import CallableClass, ResolvedCallable, classify_name, resolve
 from loaderlens.verdict import Effect, Outcome, ProfileVerdict, severity
-from loaderlens.vm import CallEffect, Limits, VMResult, run_streams
-from loaderlens.weights_only import WeightsOnly
+from loaderlens.vm import CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
+from loaderlens.weights_only import Item, StorageReader, WeightsOnly, storage_id
 from loaderlens.weights_only import run as run_weights_only
 
 DATA = Path(__file__).with_name("data") / "profiles.toml"
@@ -46,6 +46,7 @@ class LoaderProfile:
     retry_on: tuple[str, ...] = ()  # exception types that start the next pass
     remap: dict[tuple[str, str], tuple[str, str]] | None = None  # pass 2 find_class rewrite
     weights_only: WeightsOnly | None = None
+    storage_reader: StorageReader | None = None  # torch's persistent_load (T1, T2, T8)
 
     def fields(self) -> set[str]:
         return set(self.toml_fields)
@@ -91,6 +92,10 @@ def load_profiles() -> dict[str, LoaderProfile]:
         )
         for name, t in doc["weights_only"].items()
     }
+    readers = {
+        name: StorageReader(frozenset(t["legacy_names"]), frozenset(t["untyped"]), t["sources"])
+        for name, t in doc["storage_reader"].items()
+    }
     out = {}
     for p in doc["profile"]:
         remap = doc["remap"][p["remap"]]["map"] if "remap" in p else None
@@ -109,6 +114,7 @@ def load_profiles() -> dict[str, LoaderProfile]:
             retry_on=tuple(p.get("retry_on", ())),
             remap=_pairs(remap) if remap else None,
             weights_only=specs[p["weights_only"]] if "weights_only" in p else None,
+            storage_reader=readers[p["storage_reader"]] if "storage_reader" in p else None,
         )
     return out
 
@@ -134,16 +140,46 @@ def _branch(callables: tuple[ResolvedCallable, ...], end: str, notes: tuple[str,
     return Branch(effect, outcome, notes, callables)
 
 
-def _weights_only(profile: LoaderProfile, results: list[DecodeResult]) -> Branch:
+def _records(container: TorchZip | PickleStream) -> frozenset[str]:
+    """The zip's record names, lowercased and relative to data.pkl's prefix (torch's reader
+    finds records case-insensitively: LOADER_MATRIX "Observed")."""
+    if not isinstance(container, TorchZip):
+        return frozenset()
+    prefix = (container.stream.member or "").rpartition("/")[0] + "/"
+    return frozenset(r[len(prefix) :].lower() for r in container.records if r.startswith(prefix))
+
+
+def _items(const_args: tuple[object, ...] | None) -> tuple[Item, ...] | None:
+    if const_args is None:
+        return None
+    return tuple(
+        ("global", a.module, a.name)
+        if isinstance(a, GlobalRef)
+        else ("other",)
+        if isinstance(a, CallResult)
+        else ("const", a)
+        for a in const_args
+    )
+
+
+def _reader(profile: LoaderProfile, accepted: bool) -> tuple[CallableClass, str]:
+    """A persistent_load effect: torch's own reader when the id is one it accepts."""
+    source = profile.sources["storage_reader"]
+    return (CallableClass.ALLOWLISTED if accepted else CallableClass.UNKNOWN), source
+
+
+def _weights_only(
+    profile: LoaderProfile, results: list[DecodeResult], records: frozenset[str]
+) -> Branch:
     spec = profile.weights_only
     assert spec is not None and len(results) == 1  # torch reads one data.pkl
-    run = run_weights_only(spec, results[0])
+    run = run_weights_only(spec, results[0], profile.storage_reader, records)
     callables = []
     for module, name, via, pos in run.calls:
         effect = CallEffect(module, name, via, pos, None, 0, 1)  # type: ignore[arg-type]
         cls, source = classify_name(module, name)
         if module == "persistent_load":
-            cls, source = CallableClass.ALLOWLISTED, profile.sources["persistent_load"]
+            cls, source = _reader(profile, pos in run.trusted)
         elif cls not in _HARMFUL:  # it passed the loader's own allowlist
             cls, source = CallableClass.ALLOWLISTED, spec.sources["allowed_globals"]
         callables.append(ResolvedCallable(effect, module, name, cls, source))
@@ -155,19 +191,34 @@ def _weights_only(profile: LoaderProfile, results: list[DecodeResult]) -> Branch
     return _branch(tuple(callables), "complete", ())
 
 
-def _classified(profile: LoaderProfile, effects: tuple[CallEffect, ...]) -> list[ResolvedCallable]:
-    out = []
+def _classified(
+    profile: LoaderProfile, effects: tuple[CallEffect, ...], records: frozenset[str]
+) -> tuple[list[ResolvedCallable], tuple[int, str] | None]:
+    """The resolved effects, and (index, note) of the first certain raise in torch's reader."""
+    out, raised = [], None
+    reader = profile.storage_reader
     for r in resolve(effects):
-        if r.module == "persistent_load" and profile.persistent_load == "torch_storage":
-            r = replace(r, cls=CallableClass.ALLOWLISTED, source=profile.sources["persistent_load"])
+        if r.module == "persistent_load" and reader:
+            accepted, certain = storage_id(_items(r.effect.const_args), reader, True, records)
+            cls, source = _reader(profile, accepted)
+            r = replace(r, cls=cls, source=source)
+            if certain and raised is None:
+                raised = (len(out), f"{certain[0]}: {certain[1]}")
         out.append(r)
-    return out
+    return out, raised
 
 
 def _end(
-    profile: LoaderProfile, flavour: str, res: VMResult, callables: list[ResolvedCallable]
+    profile: LoaderProfile,
+    flavour: str,
+    res: VMResult,
+    callables: list[ResolvedCallable],
+    raised: tuple[int, str] | None = None,
 ) -> tuple[tuple[ResolvedCallable, ...], str, tuple[str, ...], bool]:
     """(callables before the end, "complete"|"raise"|"unanalyzable", notes, may be a retry type)"""
+    if raised:  # torch's reader raised: the effect at that index ran, nothing after it
+        i, note = raised
+        return tuple(callables[: i + 1]), "raise", (note,), False
     if profile.persistent_load == "none":
         for i, c in enumerate(callables):
             if c.module == "persistent_load":  # C _pickle: no persistent_load set
@@ -180,8 +231,8 @@ def _end(
 
 
 def _pass(
-    profile: LoaderProfile, results: list[DecodeResult], n: int
-) -> tuple[VMResult, list[ResolvedCallable]]:
+    profile: LoaderProfile, results: list[DecodeResult], n: int, records: frozenset[str]
+) -> tuple[VMResult, list[ResolvedCallable], tuple[int, str] | None]:
     res = run_streams(results, profile.passes[n], Limits())  # type: ignore[arg-type]
     effects = res.effects
     if n:
@@ -191,12 +242,14 @@ def _pass(
             replace(e, module=m, name=nm, pass_no=n + 1)
             for e, (m, nm) in zip(effects, moved, strict=True)
         )
-    return res, _classified(profile, effects)
+    return res, *_classified(profile, effects, records)
 
 
-def _pickle(profile: LoaderProfile, results: list[DecodeResult]) -> list[Branch]:
-    res1, c1 = _pass(profile, results, 0)
-    before1, end1, notes1, retryable = _end(profile, profile.passes[0], res1, c1)
+def _pickle(
+    profile: LoaderProfile, results: list[DecodeResult], records: frozenset[str]
+) -> list[Branch]:
+    res1, c1, raised1 = _pass(profile, results, 0, records)
+    before1, end1, notes1, retryable = _end(profile, profile.passes[0], res1, c1, raised1)
     out = [_branch(before1, end1, notes1)]
     if len(profile.passes) < 2 or end1 == "unanalyzable":
         return out
@@ -214,8 +267,8 @@ def _pickle(profile: LoaderProfile, results: list[DecodeResult]) -> list[Branch]
         if end1 == "raise"
         else f"stage-1 resolution undecidable: {', '.join(undecidable)}"
     )
-    res2, c2 = _pass(profile, results, 1)
-    before2, end2, notes2, _ = _end(profile, profile.passes[1], res2, c2)
+    res2, c2, raised2 = _pass(profile, results, 1, records)
+    before2, end2, notes2, _ = _end(profile, profile.passes[1], res2, c2, raised2)
     retried = before1 if end1 == "raise" else tuple(c1)  # an import may fail at any lookup
     out.append(_branch(retried + before2, end2, (f"retry ({why})", *notes2)))
     return out
@@ -233,9 +286,10 @@ def branches(
                 note = "RuntimeError: Cannot use ``weights_only=True`` with TorchScript archives"
                 return [_branch((), "raise", (note,))]
             return [_branch((), "unanalyzable", ("dispatched to torch.jit.load: not modelled",))]
+    records = _records(container)
     if profile.machine == "weights_only":
-        return [_weights_only(profile, decode_results)]
-    return _pickle(profile, decode_results)
+        return [_weights_only(profile, decode_results, records)]
+    return _pickle(profile, decode_results, records)
 
 
 def evaluate(

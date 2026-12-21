@@ -590,9 +590,13 @@ class _Machine:
             self.build()
         elif name == "PERSID":
             self.push(self.effect(("persistent_load", "", None), "PERSID"))
-        elif name == "BINPERSID":
-            self.pop()
-            self.push(self.effect(("persistent_load", "", None), "BINPERSID"))
+        elif (
+            name == "BINPERSID"
+        ):  # the id's shape goes in const_args: the loader's reader checks it
+            pid = self.pop()
+            self.push(
+                self.effect(("persistent_load", "", None), "BINPERSID", const_args=_const_args(pid))
+            )
         else:
             raise self._unmodelled("not modelled")
 

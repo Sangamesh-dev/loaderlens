@@ -212,7 +212,7 @@ WO_CASES: dict[str, tuple[bytes, dict[str, tuple[Effect, Outcome, str]]]] = {
     "int_persistent_id": (
         P2 + b"K\x05Q.",
         {
-            T1: (SAFE, BLOCKED, "AssertionError: saved_id must be a tuple, got int"),
+            T1: (UNKNOWN, RAISE, "AssertionError: saved_id must be a tuple, got int"),
             T8W: (NONE, BLOCKED, "persistent_load id must be tuple or int, but got"),
         },
     ),
@@ -269,12 +269,67 @@ def test_pickle_profiles(case: str, key: str, tmp_path: Path) -> None:
     assert run(key, zipped(tmp_path, data))[:2] == want
 
 
-def test_torch_persistent_load_is_the_loaders_own_reader(tmp_path: Path) -> None:
-    storage = P2 + b"(" + bu("storage") + g("torch", "FloatStorage") + bu("0") + bu("cpu")
-    data = storage + b"K\x01tQ."  # BINPERSID ('storage', FloatStorage, '0', 'cpu', 1)
-    z = zipped(tmp_path, data, extra={"archive/data/0": bytes(4)})  # the record it reads
-    for key in TORCH:
-        assert run(key, z)[:2] == (SAFE, DONE), key
+def sid(
+    typename: bytes = bu("storage"),
+    stype: bytes = g("torch", "FloatStorage"),
+    key: bytes = bu("0"),
+    loc: bytes = bu("cpu"),
+    numel: bytes = b"K\x01",
+) -> bytes:
+    """BINPERSID (typename, storage type, key, location, numel), the id torch.save writes."""
+    return P2 + b"(" + typename + stype + key + loc + numel + b"tQ."
+
+
+REC = {"archive/data/0": bytes(4)}  # the record torch's reader opens: data/<key>
+ALL = dict.fromkeys(TORCH)
+# case -> (data.pkl, extra records, {profile: (effect, outcome)}); a missing profile takes "all"
+STORAGE_CASES: dict[str, tuple[bytes, dict[str, bytes], dict[str, tuple[Effect, Outcome]]]] = {
+    "accepted": (sid(), REC, {"all": (SAFE, DONE)}),
+    "untyped_storage": (
+        sid(stype=g("torch.storage", "UntypedStorage"), numel=b"K\x04"),
+        REC,
+        {"all": (SAFE, DONE)},
+    ),
+    # torch's find_class turns any "<legacy name>Storage" into a StorageType, whatever the module
+    "legacy_name_any_module": (
+        sid(stype=g("mod", "FloatStorage")),
+        REC,
+        {T2: (SAFE, DONE), T8: (SAFE, DONE), "all": (NONE, BLOCKED)},
+    ),
+    "record_missing": (sid(), {}, {"all": (UNKNOWN, RAISE)}),
+    "wrong_length": (
+        P2 + b"(" + bu("storage") + g("torch", "FloatStorage") + bu("0") + bu("cpu") + b"tQ.",
+        REC,
+        {"all": (UNKNOWN, RAISE)},
+    ),
+    "typename_not_storage": (  # weights-only refuses it before the reader runs
+        sid(typename=bu("module")),
+        REC,
+        {T2: (UNKNOWN, RAISE), T8: (UNKNOWN, RAISE), "all": (NONE, BLOCKED)},
+    ),
+    # no raise is claimed where the source does not make one certain
+    "not_a_storage_type": (
+        sid(stype=g("collections", "OrderedDict")),
+        REC,
+        {"all": (UNKNOWN, DONE)},
+    ),
+    "numel_not_int": (sid(numel=bu("1")), REC, {"all": (UNKNOWN, DONE)}),
+    "key_not_str": (sid(key=b"K\x00"), REC, {"all": (UNKNOWN, DONE)}),
+}
+
+
+def storage_want(case: str, key: str) -> tuple[Effect, Outcome]:
+    want = STORAGE_CASES[case][2]
+    return want.get(key, want["all"])
+
+
+@pytest.mark.parametrize("case", STORAGE_CASES)
+@pytest.mark.parametrize("key", TORCH)
+def test_persistent_load_is_safe_only_for_the_id_torchs_reader_accepts(
+    case: str, key: str, tmp_path: Path
+) -> None:
+    data, extra, _ = STORAGE_CASES[case]
+    assert run(key, zipped(tmp_path, data, extra=extra))[:2] == storage_want(case, key)
 
 
 @pytest.mark.parametrize("key", TORCH)

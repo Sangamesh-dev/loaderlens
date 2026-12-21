@@ -51,6 +51,72 @@ class WoRun:
     calls: tuple[tuple[str, str, str, int], ...]  # (module, name, via, pos), in order
     raised: tuple[str, str, int] | None  # (exception type, message, pos) of the loader's raise
     unanalyzable: str | None
+    trusted: frozenset[int] = frozenset()  # positions of persistent ids torch's reader accepts
+
+
+@dataclass(frozen=True)
+class StorageReader:
+    """torch's persistent_load in _load (data/profiles.toml [storage_reader.*])."""
+
+    legacy_names: frozenset[str]  # "<dtype>Storage": torch's find_class makes a StorageType
+    untyped: frozenset[str]  # the UntypedStorage paths
+    sources: dict[str, str]
+
+
+Item = tuple[object, ...]  # ("const", value) | ("global", module, name) | ("other",)
+
+
+def storage_id(
+    items: tuple[Item, ...] | None,
+    reader: StorageReader,
+    any_module: bool,
+    records: frozenset[str],
+) -> tuple[bool, tuple[str, str] | None]:
+    """(accepted, the raise torch's reader certainly makes) for a persistent id's tuple items.
+
+    accepted: (typename "storage", a storage type, key: str, location: str, numel: int >= 0) and
+    data/<key> is a record (records: lowercased, relative to the archive prefix). A raise is
+    claimed only where the source makes it certain without touching an object the stream chose.
+    any_module: the pickle machine's find_class maps a legacy name in any module.
+    """
+    if items is None:
+        return False, None
+    if not items:
+        return False, ("IndexError", "tuple index out of range")
+    if items[0][0] != "const":
+        return False, None  # comparing an object to "storage" may run its __ne__
+    typename = items[0][1]
+    if isinstance(typename, bytes):  # _maybe_decode_ascii
+        try:
+            typename = typename.decode("ascii")
+        except UnicodeDecodeError as e:
+            return False, ("UnicodeDecodeError", str(e))
+    if typename != "storage":
+        message = f"Unknown typename for persistent_load, expected 'storage' but got '{typename}'"
+        return False, ("AssertionError", message)
+    if len(items) != 5:
+        n = len(items) - 1
+        if n < 4:
+            return False, ("ValueError", f"not enough values to unpack (expected 4, got {n})")
+        return False, ("ValueError", "too many values to unpack (expected 4)")
+    stype, key, location, numel = items[1:]
+    full = f"{stype[1]}.{stype[2]}" if stype[0] == "global" else ""
+    legacy = stype[0] == "global" and stype[2] in reader.legacy_names
+    if not (full in reader.untyped or (legacy and (any_module or stype[1] == "torch"))):
+        return False, None  # .dtype on another object: anything may happen
+    if not (
+        key[0] == "const"
+        and type(key[1]) is str
+        and location[0] == "const"
+        and type(location[1]) in (str, bytes)
+        and numel[0] == "const"
+        and type(numel[1]) is int
+        and numel[1] >= 0  # type: ignore[operator]
+    ):
+        return False, None
+    if f"data/{key[1]}".lower() not in records:
+        return False, ("RuntimeError", f"failed locating file data/{key[1]}")
+    return True, None
 
 
 class _Raise(Exception):
@@ -108,8 +174,12 @@ def _type(v: Value) -> str:
 
 
 class _Walk:
-    def __init__(self, spec: WeightsOnly) -> None:
+    def __init__(
+        self, spec: WeightsOnly, reader: StorageReader | None, records: frozenset[str]
+    ) -> None:
         self.spec = spec
+        self.reader, self.records = reader, records
+        self.trusted: set[int] = set()
         self.stack: list[Value] = []
         self.metastack: list[list[Value]] = []
         self.memo: dict[int, Value] = {}
@@ -313,23 +383,36 @@ class _Walk:
         if not is_tuple:  # serialization.py persistent_load: a tuple id only
             short = _type(pid).rpartition(".")[2]
             raise _Raise("AssertionError", spec.persid_not_tuple.format(type=short))
-        if not items:
-            raise _Raise("IndexError", "tuple index out of range")
-        # the record it reads (data/<key>) and its dtype checks are not modelled
-        self.stack.append(("obj", "torch.storage.TypedStorage"))
+        accepted, certain = (
+            storage_id(items, self.reader, False, self.records) if self.reader else (False, None)
+        )
+        if certain:
+            raise _Raise(*certain)
+        if accepted:
+            self.trusted.add(self.pos)
+        self.stack.append(("obj", "torch.storage.TypedStorage" if accepted else "<unknown>"))
 
 
-def run(spec: WeightsOnly, result: DecodeResult) -> WoRun:
-    walk = _Walk(spec)
+def run(
+    spec: WeightsOnly,
+    result: DecodeResult,
+    reader: StorageReader | None = None,
+    records: frozenset[str] = frozenset(),
+) -> WoRun:
+    walk = _Walk(spec, reader, records)
+
+    def done(raised: tuple[str, str, int] | None, unanalyzable: str | None) -> WoRun:
+        return WoRun(tuple(walk.calls), raised, unanalyzable, frozenset(walk.trusted))
+
     try:
         for op in result.ops:
             walk.pos = op.pos
             if walk.step(op):
-                return WoRun(tuple(walk.calls), None, None)
+                return done(None, None)
     except _Raise as r:
-        return WoRun(tuple(walk.calls), (r.exc, r.message, walk.pos), None)
+        return done((r.exc, r.message, walk.pos), None)
     except _Unanalyzable as u:
-        return WoRun(tuple(walk.calls), None, str(u))
+        return done(None, str(u))
     if result.stop_reason is StopReason.INVALID_OPCODE:  # any byte outside the handled set
-        return WoRun(tuple(walk.calls), ("UnpicklingError", "Unsupported operand", walk.pos), None)
-    return WoRun(tuple(walk.calls), None, f"decoder stopped: {result.stop_reason.name}")
+        return done(("UnpicklingError", "Unsupported operand", walk.pos), None)
+    return done(None, f"decoder stopped: {result.stop_reason.name}")
