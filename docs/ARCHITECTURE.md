@@ -72,7 +72,7 @@ flowchart TB
         profiles["profiles.py, new file<br/>one LoaderProfile per matrix row · PLANNED wk2"]:::planned
         containers["containers.py<br/>torch zip, matched to real torch · BUILT wk1–2"]:::secure
         decoder["decoder.py<br/>raw-byte operands, stop reasons · BUILT wk1–2"]:::secure
-        vm["vm.py<br/>call effects with byte offsets · PLANNED wk2"]:::planned
+        vm["vm.py<br/>call effects with byte offsets · BUILT wk2"]:::secure
         resolver["resolver.py<br/>classify callables · PLANNED wk2"]:::planned
         verdict["verdict.py<br/>effect × outcome, VerdictVector · BUILT wk2"]:::secure
         report["report.py<br/>SARIF + text · PLANNED wk3"]:::planned
@@ -121,7 +121,7 @@ Nothing in the detection core calls a real loader or imports a module named in a
 | `__main__.py` | `main()` prints the version; registered as the `loaderlens` script in `pyproject.toml`. CLI dispatch moves here or to `cli.py` | BUILT; dispatch PLANNED (week 3) |
 | `containers.py` | Finding pickle streams exactly as each loader would. Today: `is_torch_zip` (first 4 bytes, matrix T1/T8) and `open_torch_zip`, which follows the record-resolution rules observed against real torch 2.15.0 and 2.5.1 (LOADER_MATRIX "Observed" section) and raises `NotTorchZip` (profile not applicable) or `ContainerError` (UNANALYZABLE). Legacy tar/raw (T3–T5), npz/npy (N1–N3), joblib prefixes (J2), pandas extensions (P1) and nested containers come later | BUILT (torch zip, weeks 1–2); rest PLANNED (weeks 5, 6, 7, 9) |
 | `decoder.py` | Bytes → opcode stream: one stream per call, op budget, a `StopReason` for every stop, never executes. GLOBAL/INST, UNICODE-family and memo operands are parsed from raw bytes as `pickle._Unpickler` reads them (STRING family and PERSID: pickletools, `Op.raw` kept) ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); `pickletools` is only the opcode table | BUILT (weeks 1–2) |
-| `vm.py` | Non-executing stack/memo machine that emits `CallEffect`s with byte offsets and stop reasons | PLANNED (week 2, PLAN Task 3) |
+| `vm.py` | Non-executing symbolic stack/memo machine: `run_streams(results, flavour, limits) -> VMResult` emits a `CallEffect` for every invocation the `c_pickle` or `py_unpickler` flavour would make, every `find_class` lookup, and the stop (a raise the real unpickler makes → `MALFORMED`; a cap → `LIMIT_EXCEEDED`; anything not modelled → `UNMODELLED_OPCODE`). Checked against both real unpicklers by recorder stubs (`tests/test_vm_oracle.py`) | BUILT (week 2, PLAN Task 3) |
 | `resolver.py` | Classifies the resolved callable first; depth-capped reachability second; never imports | PLANNED (week 2, Task 4); reachability PLANNED (week 8, Task 14) |
 | `scripts/build_snapshot.py` (outside the package) | Downloads the pinned wheels (`pip download --no-deps --only-binary :all:`), reads them as zips, AST-parses the `.py` files and writes a JSON index (module → defined callables → called names). No install, no import; the only code with network access, run by hand | PLANNED (week 2, PLAN Task 4b) |
 | `profiles.py` (new file) | `LoaderProfile` data per matrix row × version × mode | PLANNED (week 2, Task 5) |
@@ -449,6 +449,8 @@ class StopReason(StrEnum):   # every member except STOP maps to Outcome.UNANALYZ
     UNSUPPORTED_PROTOCOL = "UNSUPPORTED_PROTOCOL"   # PROTO > 5
     BUFFER_OPCODE = "BUFFER_OPCODE"                 # NEXT_BUFFER / READONLY_BUFFER
     INVALID_OPCODE = "INVALID_OPCODE"
+    LIMIT_EXCEEDED = "LIMIT_EXCEEDED"               # set by vm.py only (a Limits cap)
+    UNMODELLED_OPCODE = "UNMODELLED_OPCODE"         # set by vm.py only
 
 
 @dataclass(frozen=True)
@@ -464,6 +466,7 @@ class DecodeResult:
     ops: tuple[Op, ...]          # kept whatever the stop reason
     stop_reason: StopReason
     error: str | None
+    size: int                    # len(data): C _pickle reads a FRAME's bytes up front
 
     @property
     def complete(self) -> bool: ...   # stop_reason is STOP
@@ -568,12 +571,14 @@ class LoaderProfile:             # PLAN Task 5; one per matrix row x version x m
 
 
 @dataclass(frozen=True)
-class CallEffect:                # PLAN Task 3 (vm.py)
-    module: str                  # as named in the stream, never imported
+class CallEffect:                # BUILT: src/loaderlens/vm.py (PLAN Task 3)
+    module: str                  # as named in the stream, never imported; or "<dynamic>",
+                                 # "ext:<code>", "persistent_load", "<result of #n>"
     name: str
-    via: Literal["REDUCE", "NEWOBJ", "NEWOBJ_EX", "BUILD", "INST", "OBJ"]
+    via: Literal["REDUCE", "NEWOBJ", "NEWOBJ_EX", "BUILD", "INST", "OBJ", "EXT", "PERSID",
+                 "BINPERSID", "APPEND", "APPENDS", "SETITEM", "SETITEMS", "ADDITEMS"]
     pos: int                     # offset of the invoking opcode
-    global_pos: int              # offset of the GLOBAL/STACK_GLOBAL that produced the callable
+    global_pos: int | None       # offset of the GLOBAL/STACK_GLOBAL/EXT that produced the callee
     stream: int                  # index in the profile's stream schedule
     pass_no: int                 # 1, or 2 for a retry pass (P1)
 
@@ -601,10 +606,10 @@ class PassResult:                # PLAN Tasks 6 and 7
 
 | Type | Module | Status |
 |---|---|---|
-| `Op`, `DecodeResult`, `StopReason`, `decode` | `decoder.py` | BUILT (week 1; `raw`, `stop_reason` week 2). The VM adds its own stops (unmodelled opcode, stack/memo/nesting limits) in Task 3 |
+| `Op`, `DecodeResult`, `StopReason`, `decode` | `decoder.py` | BUILT (week 1; `raw`, `stop_reason`, `size` week 2). `LIMIT_EXCEEDED` and `UNMODELLED_OPCODE` are set only by the VM |
 | `PickleStream`, `TorchZip`, `NotTorchZip`, `ContainerError` | `containers.py` | BUILT. A `chain` field for nested containers is PLANNED (week 9) |
 | `Effect`, `Outcome`, `Severity`, `severity`, `ProfileVerdict`, `VerdictVector` | `verdict.py` | BUILT (week 2) |
-| `CallEffect` | `vm.py` | PLANNED (Task 3) |
+| `CallEffect`, `VMResult(effects, stop, stop_pos, globals, error)`, `Limits`, `run_streams` | `vm.py` | BUILT (week 2, Task 3) |
 | `CallableClass`, `ResolvedCallable` | `resolver.py` | PLANNED (Tasks 4, 6) |
 | `LoaderProfile`, `StreamSchedule`, `FindClassRule`, `FallbackRule` | `profiles.py` | PLANNED (Task 5) |
 | `PassResult` | `scan.py` | PLANNED (Tasks 6, 7) |
