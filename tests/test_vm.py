@@ -411,3 +411,13 @@ def test_build_with_object_keys_in_its_state_is_unmodelled() -> None:
 def test_comparisons_are_capped() -> None:
     r = vm(P4 + b"\x8f(" + K * 5 + b"\x90.", limits=Limits(max_compares=3))
     assert r.stop is StopReason.LIMIT_EXCEEDED
+
+
+@pytest.mark.parametrize("flavour", FLAVOURS)
+def test_memo_index_at_or_past_max_memo_is_a_limit(flavour: str) -> None:
+    # _pickle.c grows its memo array to 2 * index: index 2**32-1 asks for 64 GiB (MemoryError
+    # under a 256 MiB cap; uncapped it depends on the machine: UNVERIFIED). Pickler-made memo
+    # indices count up from 0, so an index this far out is a crafted stream.
+    r = vm(P2 + b"Nr\xff\xff\xff\xff.", flavour)
+    assert (r.stop, r.stop_pos) == (StopReason.LIMIT_EXCEEDED, 3)
+    assert vm(P2 + b"Nr\x05\x00\x00\x00.", flavour, Limits(max_memo=6)).stop is None

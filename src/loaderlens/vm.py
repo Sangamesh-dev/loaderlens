@@ -39,7 +39,7 @@ DYNAMIC = "<dynamic>"
 @dataclass(frozen=True)
 class Limits:
     max_stack: int = 100_000  # items on the stack, all mark frames together
-    max_memo: int = 100_000  # memo entries
+    max_memo: int = 100_000  # memo indices 0..max_memo-1 (so also the entry count)
     max_marks: int = 10_000  # open MARKs
     max_nesting: int = 1_000  # container depth, measured when a container is built or extended
     max_effects: int = 10_000
@@ -480,7 +480,7 @@ class _Machine:
             if index < 0:
                 raise self._malformed("negative PUT argument")
             value = self.top()
-            if index not in self.memo and len(self.memo) >= self.limits.max_memo:
+            if index >= self.limits.max_memo:  # _pickle.c sizes its memo array by the index
                 raise _Halt(StopReason.LIMIT_EXCEEDED, op.pos, "max_memo")
             self.memo[index] = value
         elif name in ("GLOBAL", "INST"):
