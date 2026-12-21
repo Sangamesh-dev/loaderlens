@@ -1,0 +1,1468 @@
+# Callable seed table for loaderlens.resolver (ADR 0004). Strings only: nothing here is imported.
+# class: direct_sink | known_gadget | allowlisted. source: a URL at a pinned tag with #Lnn,
+# or a paper with its table. Add aliases to resolver.normalize(), not here.
+
+[[entry]]
+module = "os"
+name = "system"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Modules/posixmodule.c#L5746"
+note = "os_system_impl; posix.system / nt.system"
+
+[[entry]]
+module = "os"
+name = "popen"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L1013"
+note = "runs a shell command"
+
+[[entry]]
+module = "os"
+name = "execl"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L572"
+note = "replaces the process with a program"
+
+[[entry]]
+module = "os"
+name = "execle"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L579"
+note = "replaces the process with a program"
+
+[[entry]]
+module = "os"
+name = "execlp"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L587"
+note = "replaces the process with a program"
+
+[[entry]]
+module = "os"
+name = "execlpe"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L594"
+note = "replaces the process with a program"
+
+[[entry]]
+module = "os"
+name = "execvp"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L603"
+note = "replaces the process with a program"
+
+[[entry]]
+module = "os"
+name = "execvpe"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L611"
+note = "replaces the process with a program"
+
+[[entry]]
+module = "os"
+name = "execv"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Modules/posixmodule.c#L6624"
+note = "os_execv_impl"
+
+[[entry]]
+module = "os"
+name = "execve"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Modules/posixmodule.c#L6697"
+note = "os_execve_impl"
+
+[[entry]]
+module = "os"
+name = "spawnv"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L909"
+note = "starts a program (os.py; nt.spawnv* is posixmodule.c)"
+
+[[entry]]
+module = "os"
+name = "spawnve"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L918"
+note = "starts a program (os.py; nt.spawnv* is posixmodule.c)"
+
+[[entry]]
+module = "os"
+name = "spawnvp"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L930"
+note = "starts a program (os.py; nt.spawnv* is posixmodule.c)"
+
+[[entry]]
+module = "os"
+name = "spawnvpe"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L940"
+note = "starts a program (os.py; nt.spawnv* is posixmodule.c)"
+
+[[entry]]
+module = "os"
+name = "spawnl"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L958"
+note = "starts a program (os.py; nt.spawnv* is posixmodule.c)"
+
+[[entry]]
+module = "os"
+name = "spawnle"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L967"
+note = "starts a program (os.py; nt.spawnv* is posixmodule.c)"
+
+[[entry]]
+module = "os"
+name = "spawnlp"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L985"
+note = "starts a program (os.py; nt.spawnv* is posixmodule.c)"
+
+[[entry]]
+module = "os"
+name = "spawnlpe"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/os.py#L995"
+note = "starts a program (os.py; nt.spawnv* is posixmodule.c)"
+
+[[entry]]
+module = "os"
+name = "posix_spawn"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Modules/posixmodule.c#L7199"
+note = "os_posix_spawn_impl"
+
+[[entry]]
+module = "os"
+name = "posix_spawnp"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Modules/posixmodule.c#L7245"
+note = "os_posix_spawnp_impl"
+
+[[entry]]
+module = "subprocess"
+name = "Popen"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/subprocess.py#L749"
+note = "starts a program"
+
+[[entry]]
+module = "subprocess"
+name = "call"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/subprocess.py#L381"
+note = "runs a program through Popen"
+
+[[entry]]
+module = "subprocess"
+name = "check_call"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/subprocess.py#L398"
+note = "runs a program through Popen"
+
+[[entry]]
+module = "subprocess"
+name = "check_output"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/subprocess.py#L417"
+note = "runs a program through Popen"
+
+[[entry]]
+module = "subprocess"
+name = "run"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/subprocess.py#L506"
+note = "runs a program through Popen"
+
+[[entry]]
+module = "subprocess"
+name = "getstatusoutput"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/subprocess.py#L649"
+note = "runs a program through Popen"
+
+[[entry]]
+module = "subprocess"
+name = "getoutput"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/subprocess.py#L681"
+note = "runs a program through Popen"
+
+[[entry]]
+module = "builtins"
+name = "__import__"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L272"
+note = "imports: runs module code"
+
+[[entry]]
+module = "builtins"
+name = "breakpoint"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L457"
+note = "enters the debugger hook"
+
+[[entry]]
+module = "builtins"
+name = "compile"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L739"
+note = "builds a code object from source"
+
+[[entry]]
+module = "builtins"
+name = "eval"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L903"
+note = "runs Python source"
+
+[[entry]]
+module = "builtins"
+name = "exec"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L1006"
+note = "runs Python source"
+
+[[entry]]
+module = "builtins"
+name = "open"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/pylifecycle.c#L2530"
+note = "init_set_builtins_open: builtins.open is io.open"
+
+[[entry]]
+module = "io"
+name = "open"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Modules/_io/_iomodule.c#L197"
+note = "_io_open_impl: opens a file"
+
+[[entry]]
+module = "_io"
+name = "open"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Modules/_io/_iomodule.c#L197"
+note = "_io_open_impl: opens a file"
+
+[[entry]]
+module = "pty"
+name = "spawn"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/pty.py#L187"
+note = "starts a program on a pty"
+
+[[entry]]
+module = "runpy"
+name = "_run_code"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/runpy.py#L65"
+note = "runs a code object"
+
+[[entry]]
+module = "runpy"
+name = "run_module"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/runpy.py#L201"
+note = "runs a module"
+
+[[entry]]
+module = "runpy"
+name = "run_path"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/runpy.py#L262"
+note = "runs a file"
+
+[[entry]]
+module = "importlib"
+name = "import_module"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/importlib/__init__.py#L73"
+note = "imports: runs module code"
+
+[[entry]]
+module = "socket"
+name = "socket"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/socket.py#L215"
+note = "opens a network socket"
+
+[[entry]]
+module = "socket"
+name = "create_connection"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/socket.py#L823"
+note = "connects to a network address"
+
+[[entry]]
+module = "shutil"
+name = "rmtree"
+class = "direct_sink"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/shutil.py#L710"
+note = "deletes a directory tree"
+
+[[entry]]
+module = "builtins"
+name = "getattr"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L1138"
+note = "fetches any attribute, e.g. a sink by name"
+
+[[entry]]
+module = "builtins"
+name = "setattr"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L1534"
+note = "rebinds any attribute"
+
+[[entry]]
+module = "operator"
+name = "attrgetter"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/operator.py#L232"
+note = "fetches any attribute when called"
+
+[[entry]]
+module = "operator"
+name = "methodcaller"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/operator.py#L302"
+note = "calls any method by name"
+
+[[entry]]
+module = "functools"
+name = "partial"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/functools.py#L278"
+note = "calls any callable it holds"
+
+[[entry]]
+module = "pickle"
+name = "load"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/pickle.py#L1819"
+note = "nested unpickling (from _pickle import ... load)"
+
+[[entry]]
+module = "pickle"
+name = "loads"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/pickle.py#L1819"
+note = "nested unpickling (from _pickle import ... loads)"
+
+[[entry]]
+module = "pickle"
+name = "_load"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/pickle.py#L1804"
+note = "nested unpickling, pure Python"
+
+[[entry]]
+module = "pickle"
+name = "_loads"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/pickle.py#L1809"
+note = "nested unpickling, pure Python"
+
+[[entry]]
+module = "marshal"
+name = "loads"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/marshal.c#L1827"
+note = "builds code objects from bytes"
+
+[[entry]]
+module = "types"
+name = "FunctionType"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/types.py#L12"
+note = "builds a function from a code object"
+
+[[entry]]
+module = "types"
+name = "CodeType"
+class = "known_gadget"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/types.py#L14"
+note = "builds a code object"
+
+[[entry]]
+module = "torch"
+name = "load"
+class = "known_gadget"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/__init__.py#L2593"
+note = "nested unpickling (from torch.serialization import load)"
+
+[[entry]]
+module = "torch.serialization"
+name = "load"
+class = "known_gadget"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1316"
+note = "nested unpickling"
+
+[[entry]]
+module = "numpy"
+name = "load"
+class = "known_gadget"
+source = "https://github.com/numpy/numpy/blob/v2.5.5/numpy/lib/_npyio_impl.py#L311"
+note = "@set_module('numpy'); nested unpickling with allow_pickle"
+
+[[entry]]
+module = "joblib"
+name = "load"
+class = "known_gadget"
+source = "https://github.com/joblib/joblib/blob/1.6.0/joblib/__init__.py#L121"
+note = "nested unpickling (from .numpy_pickle import load)"
+
+[[entry]]
+module = "joblib.numpy_pickle"
+name = "load"
+class = "known_gadget"
+source = "https://github.com/joblib/joblib/blob/1.6.0/joblib/numpy_pickle.py#L680"
+note = "nested unpickling"
+
+[[entry]]
+module = "pandas"
+name = "read_pickle"
+class = "known_gadget"
+source = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/__init__.py#L150"
+note = "nested unpickling; also Table VI row 131, primitive Network"
+
+[[entry]]
+module = "pandas.io.pickle"
+name = "read_pickle"
+class = "known_gadget"
+source = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L132"
+note = "nested unpickling"
+
+[[entry]]
+module = "torch._utils"
+name = "_rebuild_tensor_v2"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_utils.py#L229"
+note = "also torch/_weights_only_unpickler.py#L162"
+
+[[entry]]
+module = "torch._utils"
+name = "_rebuild_parameter"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_utils.py#L519"
+note = "also torch/_weights_only_unpickler.py#L158"
+
+[[entry]]
+module = "collections"
+name = "OrderedDict"
+class = "allowlisted"
+source = "https://github.com/python/cpython/blob/v3.12.10/Lib/collections/__init__.py#L83"
+note = "a class; also torch/_weights_only_unpickler.py#L181 at v2.15.0"
+instance = true
+
+[[entry]]
+module = "numpy"
+name = "dtype"
+class = "allowlisted"
+source = "https://github.com/numpy/numpy/blob/v2.5.5/numpy/_core/src/multiarray/descriptor.c#L3945"
+note = "tp_name \"numpy.dtype\""
+
+[[entry]]
+module = "numpy"
+name = "ndarray"
+class = "allowlisted"
+source = "https://github.com/numpy/numpy/blob/v2.5.5/numpy/_core/src/multiarray/arrayobject.c#L1265"
+note = "tp_name \"numpy.ndarray\""
+
+[[entry]]
+module = "numpy._core.multiarray"
+name = "_reconstruct"
+class = "allowlisted"
+source = "https://github.com/numpy/numpy/blob/v2.5.5/numpy/_core/multiarray.py#L54"
+note = "ndarray.__reduce__ (methods.c#L1808)"
+
+[[entry]]
+module = "numpy._core.multiarray"
+name = "scalar"
+class = "allowlisted"
+source = "https://github.com/numpy/numpy/blob/v2.5.5/numpy/_core/multiarray.py#L55"
+note = "numpy scalar reconstructor"
+
+[[entry]]
+module = "numpy.core.multiarray"
+name = "_reconstruct"
+class = "allowlisted"
+source = "https://github.com/numpy/numpy/blob/v2.5.5/numpy/core/multiarray.py#L5"
+note = "numpy 1.x pickle path, re-exported"
+
+[[entry]]
+module = "numpy.core.multiarray"
+name = "scalar"
+class = "allowlisted"
+source = "https://github.com/numpy/numpy/blob/v2.5.5/numpy/core/multiarray.py#L5"
+note = "numpy 1.x pickle path, re-exported"
+
+[[entry]]
+module = "_osx_support"
+name = "_read_output"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 1, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "asyncio.unix_events"
+name = "_UnixSubprocessTransport"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 2, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "cProfile"
+name = "run"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 3, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "cProfile"
+name = "runctx"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 4, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "cProfile"
+name = "Profile.run"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 5, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "cProfile"
+name = "Profile.runctx"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 6, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "cgitb"
+name = "lookup"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 7, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "code"
+name = "InteractiveInterpreter.runcode"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 8, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "dataclasses"
+name = "_create_fn"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 9, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "distutils.spawn"
+name = "spawn"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 10, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "doctest"
+name = "debug_script"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 11, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "doctest"
+name = "_normalize_module"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 12, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "idlelib.calltip"
+name = "get_entity"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 13, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "idlelib.autocomplete"
+name = "AutoComplete.get_entity"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 14, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "idlelib.run"
+name = "Executive.runcode"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 15, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "idlelib.debugobj"
+name = "ObjectTreeItem.SetText"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 16, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "profile"
+name = "run"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 17, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "profile"
+name = "runctx"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 18, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "profile"
+name = "Profile.run"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 19, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "profile"
+name = "Profile.runctx"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 20, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "logging.config"
+name = "_resolve"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 21, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "logging.config"
+name = "_install_handlers"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 22, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "lib2to3.pgen2.grammar"
+name = "Grammar.loads"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 23, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pydoc"
+name = "pipepager"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 24, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pydoc"
+name = "importfile"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 25, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pydoc"
+name = "locate"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 26, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pydoc"
+name = "safeimport"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 27, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pydoc"
+name = "tempfilepager"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 28, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "test.support"
+name = "PythonSymlink._call"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 29, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "trace"
+name = "Trace.run"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 30, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "trace"
+name = "Trace.runctx"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 31, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "unittest.loader"
+name = "TestLoader._get_module_from_name"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 32, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "unittest.mock"
+name = "_importer"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 33, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "uuid"
+name = "_get_command_stdout"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 34, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.core"
+name = "_ufunc_reconstruct"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 35, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.core.fromnumeric"
+name = "_wrapfunc"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 36, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.cpuinfo"
+name = "command_by_line"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 37, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.cpuinfo"
+name = "command_info"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 38, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.cpuinfo"
+name = "getoutput"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 39, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.exec_command"
+name = "_exec_command"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 40, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.lib2def"
+name = "getnm"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 41, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.misc_util"
+name = "get_cmd"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 42, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.misc_util"
+name = "exec_mod_from_location"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 43, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.capi_maps"
+name = "getinit"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 44, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.crackfortran"
+name = "_eval_scalar"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 45, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.crackfortran"
+name = "analyzevars"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 46, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.crackfortran"
+name = "myeval"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 47, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.crackfortran"
+name = "param_eval"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 48, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.crackfortran"
+name = "vars2fortran"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 49, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.diagnose"
+name = "run_command"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 50, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.capi_maps"
+name = "load_f2cmap_file"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 51, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.lib.utils"
+name = "_makenamedict"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 52, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.testing._private.utils"
+name = "measure"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 53, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.testing._private.utils"
+name = "runstring"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 54, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.core.tests.test_multiarray"
+name = "TestPickling._loads"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 55, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy"
+name = "lazy_function"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 56, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy"
+name = "sympify"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 57, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.parsing.sympy_parser"
+name = "eval_expr"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 58, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.physics.mechanics.functions"
+name = "_sub_func"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 59, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.printing.tests.test_repr"
+name = "sT"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 60, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.utilities.source"
+name = "get_class"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 61, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.utilities.lambdify"
+name = "lambdify"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 62, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.utilities._compilation.compilation"
+name = "compile_run_strings"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 63, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.external.importtools"
+name = "import_module"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 64, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.external.tests.test_codegen"
+name = "try_run"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 65, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.polys.monomials"
+name = "MonomialOps._build"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 66, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.plotting.experimental_lambdify"
+name = "Lambdifier.__init__"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 67, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pandas._version"
+name = "run_command"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 68, primitive ACE"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "uu"
+name = "decode"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 69, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "fileinput"
+name = "hook_compressed"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 70, row 99, primitive AFW/AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "trace"
+name = "CoverageResults.write_results_file"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 71, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "tracemalloc"
+name = "Snapshot.dump"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 72, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "profile"
+name = "Profile.dump_stats"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 73, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pipes"
+name = "Template.open_w"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 74, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "mailbox"
+name = "_create_carefully"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 75, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "http.cookiejar"
+name = "LWPCookieJar.save"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 76, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "distutils.file_util"
+name = "_copy_file_contents"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 77, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "distutils.file_util"
+name = "write_file"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 78, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "distutils.tests.support"
+name = "TempdirManager.write_file"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 79, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "test.support.script_helper"
+name = "make_script"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 80, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xml.etree.ElementTree"
+name = "ElementTree.write"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 81, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xml.etree.ElementTree"
+name = "_get_writer"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 82, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xml.etree.ElementTree"
+name = "_serialize_text"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 83, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xml.etree.ElementTree"
+name = "_serialize_xml"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 84, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xml.etree.ElementTree"
+name = "_serialize_html"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 85, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "urllib.request"
+name = "urlretrieve"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 86, row 130, primitive AFW/Network"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.command.build_src"
+name = "subst_vars"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 87, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.f2py2e"
+name = "callcrackfortran"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 88, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.core.tests.test_multiarray"
+name = "TestIO._check_from"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 89, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py.crackfortran"
+name = "openhook"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 90, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.core._methods"
+name = "_dump"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 91, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.lib.npyio"
+name = "savetxt"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 92, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.utilities._compilation.compilation"
+name = "_write_sources_to_build_dir"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 93, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pandas.core.series"
+name = "Series.to_string"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 94, primitive AFW"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "_pyio"
+name = "_open_code_with_warning"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 95, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "turtle"
+name = "config_dict"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 96, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "doctest"
+name = "_load_testfile"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 97, row 103, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pkgutil"
+name = "ImpLoader.get_data"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 98, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pydoc"
+name = "_url_handler"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 100, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pipes"
+name = "Template.open_r"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 101, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "shlex"
+name = "shlex.sourcehook"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 102, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "mailbox"
+name = "MH.get_bytes"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 104, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "mailbox"
+name = "MH.get_file"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 105, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "argparse"
+name = "FileType.__call__"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 106, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "urllib.request"
+name = "FileHandler.open_local_file"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 107, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "urllib.request"
+name = "URLopener.open"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 108, row 129, primitive AFR/Network"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xml.sax.saxutils"
+name = "prepare_input_source"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 109, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xml.dom.pulldom"
+name = "parse"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 110, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xml.etree.ElementInclude"
+name = "default_loader"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 111, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "lib2to3.refactor"
+name = "RefactoringTool._read_python_source"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 112, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "lib2to3.tests.test_refactor"
+name = "TestRefactoringTool.read_file"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 113, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.ma.mrecords"
+name = "openfile"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 114, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.lib.npyio"
+name = "loadtxt"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 115, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.conv_template"
+name = "resolve_includes"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 116, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.distutils.from_template"
+name = "resolve_includes"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 117, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy"
+name = "memmap"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 118, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.f2py._src_pyf"
+name = "resolve_includes"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 119, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "numpy.compat.py3k"
+name = "open_latin1"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 120, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.utilities.pkgdata"
+name = "get_resource"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 121, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "sympy.physics.quantum.qasm"
+name = "read_qasm_file"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 122, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pandas.io.common"
+name = "_maybe_memory_map"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 123, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pandas.io.common"
+name = "get_handle"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 124, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pandas.io.parsers.readers"
+name = "read_csv"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 125, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pandas.io.parsers.readers"
+name = "read_table"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 126, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "pandas.io.parsers.readers"
+name = "read_fwf"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 127, primitive AFR"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "urllib.request"
+name = "URLopener.retrieve"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 128, primitive Network"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "unittest.mock"
+name = "_dot_lookup"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 132, primitive Helper"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "xmlrpc.server"
+name = "resolve_dotted_attribute"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 133, primitive Helper"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "lib2to3.fixer_util"
+name = "attr_chain"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 134, primitive Helper"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "test.support"
+name = "get_attribute"
+class = "known_gadget"
+source = "Liu et al., The Art of Hide and Seek (USENIX Security '26), arXiv:2508.19774v1, Appendix E, Table VI, row 135, primitive Helper"
+note = "Table VI gadget; primitive from Table IV per-primitive totals (the HTML row-span labels do not line up with them)"
+
+[[entry]]
+module = "builtins"
+name = "set"
+class = "allowlisted"
+source = "https://github.com/python/cpython/blob/v3.12.10/Python/bltinmodule.c#L3160"
+note = "SETBUILTIN(\"set\", &PySet_Type); Module._non_persistent_buffers_set"
+instance = true
+
+[[entry]]
+module = "torch.nn.modules.linear"
+name = "Linear"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/linear.py#L53"
+note = "NEWOBJ: no __new__ (object.__new__); BUILD: Module.__setstate__ module.py#L1933 updates __dict__"
+
+[[entry]]
+module = "torch.nn.modules.conv"
+name = "Conv2d"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/conv.py#L388"
+note = "BUILD: _ConvNd.__setstate__ conv.py#L219 sets padding_mode, then Module.__setstate__"
+
+[[entry]]
+module = "torch.nn.modules.activation"
+name = "ReLU"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/activation.py#L104"
+note = "BUILD: Module.__setstate__ module.py#L1933"
+
+[[entry]]
+module = "torch.nn.modules.batchnorm"
+name = "BatchNorm1d"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/batchnorm.py#L306"
+note = "BUILD: Module.__setstate__ module.py#L1933"
+
+[[entry]]
+module = "torch.nn.modules.container"
+name = "Sequential"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/container.py#L59"
+note = "BUILD: Module.__setstate__ module.py#L1933"
+
+[[entry]]
+module = "torch.nn.modules.rnn"
+name = "LSTM"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/rnn.py#L831"
+note = "BUILD: RNNBase.__setstate__ rnn.py#L419 rebuilds weight-name lists, then Module.__setstate__"
+
+[[entry]]
+module = "torch.nn.modules.sparse"
+name = "Embedding"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/sparse.py#L14"
+note = "BUILD: Module.__setstate__ module.py#L1933"

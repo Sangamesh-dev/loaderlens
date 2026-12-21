@@ -15,8 +15,11 @@ import sys
 from dataclasses import dataclass
 from enum import StrEnum
 
+from loaderlens import literals
+
 HIGHEST_PROTOCOL = 5  # pickle.HIGHEST_PROTOCOL at CPython v3.12.10; load_proto rejects higher
 _OPCODES = {op.code.encode("latin-1"): op for op in pickletools.opcodes}
+_PLATFORM = object()  # a C result that depends on the width of C long
 _TRUNCATION_HINTS = ("not enough data", "no newline", "remain")  # pickletools reader messages
 
 
@@ -99,6 +102,26 @@ def _global_pair(f: io.BytesIO, name: str) -> tuple[tuple[str, str], bool]:
     return (module, qualname), not second.endswith(b"\n")
 
 
+def _literal(name: str, line: bytes) -> object:
+    """INT/LONG/FLOAT: each flavour reads the line its own way (literals.py), so the op is kept
+    unless no flavour accepts it. The value is Op.arg only when both read the same value and
+    type; otherwise None, and the VM reads Op.raw for its flavour."""
+    values: list[object] = []
+    for flavour in ("py_unpickler", "c_pickle"):
+        try:
+            values.append(literals.parse(name, line, flavour))
+        except literals.PlatformDependent:
+            values.append(_PLATFORM)
+        except (ValueError, OverflowError):
+            pass
+    if not values:
+        raise _Stop(StopReason.MALFORMED, f"{name}: no unpickler reads {line!r}")
+    if len(values) < 2 or _PLATFORM in values:
+        return None
+    a, b = values
+    return a if type(a) is type(b) and (a == b or a != a and b != b) else None  # nan == nan
+
+
 def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, bool]:
     """Return (arg, truncated_after_emit)."""
     name = info.name
@@ -119,6 +142,8 @@ def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, boo
         return _decode(_line(f, name)[:-1], "raw-unicode-escape", name), False
     if name == "PERSID":  # pickle.py L1288 and _pickle.c: ASCII, no escapes (pickletools unescapes)
         return _decode(_line(f, name)[:-1], "ascii", name), False
+    if name in ("INT", "LONG", "FLOAT"):
+        return _literal(name, _line(f, name)), False
     if name in ("PUT", "GET"):
         return _int_line(f, name), False
     if name in ("BINPUT", "BINGET"):
@@ -138,12 +163,6 @@ def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, boo
     line = f.getvalue()[start : f.tell()]
     if name == "STRING" and len(line) < 3:  # pickle.py load_string: needs both quote chars
         raise _Stop(StopReason.MALFORMED, f"{name}: argument must be quoted")
-    if name in ("INT", "LONG"):
-        # pickletools reads base 10; pickle.py reads int(text, 0), which rejects "010", while
-        # _pickle.c INT reads it as octal 8: no value is right, so refuse (tests/test_decoder.py)
-        digits = line.strip().lstrip(b"+-").rstrip(b"L")
-        if digits.startswith(b"0") and arg and not (name == "INT" and line == b"01\n"):
-            raise _Stop(StopReason.MALFORMED, f"{name}: leading zero in {digits!r}")
     return arg, False
 
 

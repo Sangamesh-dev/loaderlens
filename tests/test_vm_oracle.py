@@ -19,9 +19,12 @@ from typing import Any
 
 import pytest
 from canaries import call_pickle, canary_reduce
+from test_literals import OBSERVED as LITERALS
+from test_resolver import FOLD_CASES
 from test_vm import P2, P4, bu, g, su
 
 from loaderlens.decoder import StopReason, decode
+from loaderlens.resolver import resolve
 from loaderlens.vm import DYNAMIC, CallEffect, Limits, VMResult, run_streams
 
 pytestmark = pytest.mark.oracle
@@ -29,6 +32,13 @@ pytestmark = pytest.mark.oracle
 EXT_KEYS = {5: ("loaderlens_test", "ext_target"), 261: ("loaderlens_test", "ext_target2")}
 NAME_SOURCE = "loaderlens_test.name_source"  # a stub that returns a real str (dynamic STACK_GLOBAL)
 NO_SETSTATE = "mod.NoSetstate"  # a stub class without __setstate__ (the BUILD __dict__ path)
+# Stubs that act out these calls on labels alone (the real functions are never reached): the
+# result of __import__("os") is a stub labelled "os", of getattr(stub, "x") one labelled "<label>.x"
+FOLDS: dict[str, Any] = {
+    "builtins.__import__": lambda name: name.partition(".")[0],
+    "importlib.import_module": lambda name: name,
+    "builtins.getattr": lambda obj, attr: f"{obj.label}.{attr}",
+}
 MAKERS: dict[str, Any] = {"mod.SetMaker": set, "mod.DictMaker": dict}  # calls return real ones
 
 
@@ -36,6 +46,7 @@ class _Recorder:
     def __init__(self) -> None:
         self.events: list[tuple[str, str]] = []
         self.lookups: list[tuple[str, str]] = []
+        self.fold = False  # act out FOLDS: what a constant getattr / __import__ chain reaches
 
     def record(self, kind: str, label: str) -> int:
         # one PROTOCOL effect covers a run of __iter__/__len__/keys/__bool__/items on one object
@@ -65,6 +76,8 @@ class _Meta(type):
 
     def __call__(cls, *args: object, **kwargs: object) -> Any:
         n = cls._rec.record("call", cls.label)
+        if cls._rec.fold and cls.label in FOLDS:
+            return _stub(cls._rec, FOLDS[cls.label](*args))
         if cls.label in MAKERS:  # a real empty set or dict: builtins only, nothing resolved
             return MAKERS[cls.label]()
         return "dyn_name" if cls.label == NAME_SOURCE else _stub(cls._rec, f"<result of #{n}>")
@@ -336,6 +349,11 @@ CASES: dict[str, bytes] = {
     "hash_real_dict_target": P2 + g("mod", "DictMaker") + b")R(" + K + b"N" + L + b"Nu.",
     "c_build_builtin_empty_dict": P2 + b"]}b.",
     "c_build_builtin_zero": P2 + b"]K\x00b.",
+    # text literals then a call: each flavour reads the literal its own way, raises or goes on
+    **{
+        f"literal_{i:02}": line + b"\n0" + g("mod", "fn") + b")R."
+        for i, line in enumerate(sorted(LITERALS))
+    },
     "build_state_object_key": P2 + g("mod", "Cls") + b")\x81(" + K + b"I1\ndb.",
 }
 
@@ -391,3 +409,15 @@ def test_recorder_never_resolves_a_real_object() -> None:
     result = u.load()
     assert type(result).__name__ == "_Meta" and not MARKER.exists()
     assert u.rec.events == [("call", "builtins.open")]
+
+
+@pytest.mark.parametrize("case", sorted(FOLD_CASES))
+@pytest.mark.parametrize("flavour", ["py_unpickler", "c_pickle"])
+def test_a_folded_callee_is_the_one_the_unpickler_calls(case: str, flavour: str) -> None:
+    data = FOLD_CASES[case][0]
+    u = REAL[flavour](io.BytesIO(data))
+    u.rec.fold = True
+    u.load()
+    real_last = [label for kind, label in u.rec.events if kind == "call"][-1]
+    r = resolve(run_streams([decode(data)], flavour, Limits()).effects)[-1]  # type: ignore[arg-type]
+    assert f"{r.module}.{r.name}" == real_last

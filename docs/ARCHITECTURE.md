@@ -1,6 +1,6 @@
 # LoaderLens architecture
 
-As of commit `3e88d56` (week 1 merged). **BUILT** means the code exists in `src/` and is tested. **PLANNED (week N)** means it is scheduled in [PLAN.md](PLAN.md); anything PLAN.md does not yet schedule says so. Loader behaviour is cited by row id from [LOADER_MATRIX.md](LOADER_MATRIX.md) (T1, P1, J1, …). Decisions are recorded in [adr/](adr/).
+As of the week-2 resolver merge (VM, literals, resolver, `data/sinks.toml`). **BUILT** means the code exists in `src/` and is tested. **PLANNED (week N)** means it is scheduled in [PLAN.md](PLAN.md); anything PLAN.md does not yet schedule says so. Loader behaviour is cited by row id from [LOADER_MATRIX.md](LOADER_MATRIX.md) (T1, P1, J1, …). Decisions are recorded in [adr/](adr/).
 
 Diagram legend (all diagrams are Mermaid and use the same palette): blue = user or CI, red = untrusted input or a failure outcome, green = BUILT, orange dashed = PLANNED, grey = external tool or environment.
 
@@ -73,11 +73,11 @@ flowchart TB
         containers["containers.py<br/>torch zip, matched to real torch · BUILT wk1–2"]:::secure
         decoder["decoder.py<br/>raw-byte operands, stop reasons · BUILT wk1–2"]:::secure
         vm["vm.py<br/>call effects with byte offsets · BUILT wk2"]:::secure
-        resolver["resolver.py<br/>classify callables · PLANNED wk2"]:::planned
+        resolver["resolver.py<br/>classify callables, fold getattr chains · BUILT wk2"]:::secure
         verdict["verdict.py<br/>effect × outcome, VerdictVector · BUILT wk2"]:::secure
         report["report.py<br/>SARIF + text · PLANNED wk3"]:::planned
     end
-    data[("data/*.toml<br/>cited sinks and allowlists · PLANNED wk2")]:::planned
+    data[("data/sinks.toml<br/>cited sinks, gadgets, allowlist · BUILT wk2")]:::secure
     snapshot[("Wheel snapshot index<br/>JSON, read as data · PLANNED wk2")]:::planned
     subgraph repo["Repository, outside the package"]
         canaries["tests/canaries.py<br/>benign canary builders · BUILT wk1"]:::secure
@@ -122,14 +122,14 @@ Nothing in the detection core calls a real loader or imports a module named in a
 | `containers.py` | Finding pickle streams exactly as each loader would. Today: `is_torch_zip` (first 4 bytes, matrix T1/T8) and `open_torch_zip`, which follows the record-resolution rules observed against real torch 2.15.0 and 2.5.1 (LOADER_MATRIX "Observed" section) and raises `NotTorchZip` (profile not applicable) or `ContainerError` (UNANALYZABLE). Legacy tar/raw (T3–T5), npz/npy (N1–N3), joblib prefixes (J2), pandas extensions (P1) and nested containers come later | BUILT (torch zip, weeks 1–2); rest PLANNED (weeks 5, 6, 7, 9) |
 | `decoder.py` | Bytes → opcode stream: one stream per call, op budget, a `StopReason` for every stop, never executes. GLOBAL/INST, UNICODE-family and memo operands are parsed from raw bytes as `pickle._Unpickler` reads them (STRING family and PERSID: pickletools, `Op.raw` kept) ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); `pickletools` is only the opcode table | BUILT (weeks 1–2) |
 | `vm.py` | Non-executing symbolic stack/memo machine: `run_streams(results, flavour, limits) -> VMResult` emits a `CallEffect` for every invocation the `c_pickle` or `py_unpickler` flavour would make, every `find_class` lookup, and the stop (a raise the real unpickler makes → `MALFORMED`; a cap → `LIMIT_EXCEEDED`; anything not modelled → `UNMODELLED_OPCODE`). Checked against both real unpicklers by recorder stubs (`tests/test_vm_oracle.py`) | BUILT (week 2, PLAN Task 3) |
-| `resolver.py` | Classifies the resolved callable first; depth-capped reachability second; never imports | PLANNED (week 2, Task 4); reachability PLANNED (week 8, Task 14) |
+| `resolver.py` | Classifies the resolved callable first, from strings only: `normalize` (posix/nt → os, `__builtin__` → builtins, cPickle/`_pickle` → pickle, copy_reg → copyreg), `classify_name` (full dotted path, the final attribute, and any prefix that is a sink or gadget; the more severe class wins), `resolve(effects)` which folds constant `__import__` / `importlib.import_module` / `getattr` chains through `CallEffect.const_args`, and `classify(effect)`. Never imports (`tests/test_never_imports.py`). Depth-capped reachability second | BUILT (week 2, Task 4); reachability PLANNED (week 8, Task 14) |
 | `scripts/build_snapshot.py` (outside the package) | Downloads the pinned wheels (`pip download --no-deps --only-binary :all:`), reads them as zips, AST-parses the `.py` files and writes a JSON index (module → defined callables → called names). No install, no import; the only code with network access, run by hand | PLANNED (week 2, PLAN Task 4b) |
 | `profiles.py` (new file) | `LoaderProfile` data per matrix row × version × mode | PLANNED (week 2, Task 5) |
 | `verdict.py` | `Effect`, `Outcome`, `Severity`, `severity()`, `ProfileVerdict`, `VerdictVector` (ADR 0001, amended) | BUILT (week 2, PLAN Task 2a); findings and the scan mapping PLANNED (week 3, Task 6) |
 | `scan.py` (new file) | Orchestrates: container inventory → profile fan-out → schedule → decode → VM → resolver → verdict | PLANNED (week 3, Tasks 6–7) |
 | `report.py` | Per-loader-path text, JSON and SARIF 2.1.0 | PLANNED (week 3, Task 8) |
 | `cli.py` | `loaderlens scan <file> [--json]` and exit codes | PLANNED (week 3, Task 8) |
-| `data/` (new folder) | Cited TOML seed tables: sinks, gadgets, per-version torch allowlists, the pandas remap map | PLANNED (week 2, Tasks 4–5) |
+| `data/` | Cited TOML seed tables. `sinks.toml`: direct sinks, known gadgets (incl. Hide-and-Seek Table VI) and benign model globals, every entry with a pinned-tag `#Lnn` or paper-table source, shipped in the wheel (`tests/test_packaging.py`). Per-version torch allowlists and the pandas remap map come with the profiles | `sinks.toml` BUILT (week 2, Task 4); profile data PLANNED (Task 5) |
 | `tests/canaries.py` | Benign canary pickles built opcode by opcode, plus a torch-zip writer | BUILT (week 1) |
 | `corpus/` | Rules for the benign corpus. No sample binaries are committed; samples are generated in `tmp_path` | BUILT (rules only) |
 | `bench/` | Comparison harness against other scanners, plus an ablation run with loader emulation on and off | PLANNED (week 3, Task 9); only a README placeholder today |
@@ -147,8 +147,8 @@ flowchart TB
     na["Listed as not applicable<br/>no verdict for this profile"]:::external
     sched["Per-profile stream schedule<br/>stream count, nested streams, retry passes"]:::planned
     dec["Decode<br/>stop reason, partial ops kept"]:::secure
-    vm["VM<br/>CallEffect events with byte offsets"]:::planned
-    res["Resolver<br/>callable class first, reachability second"]:::planned
+    vm["VM<br/>CallEffect events with byte offsets"]:::secure
+    res["Resolver<br/>callable class first, reachability second"]:::secure
     pv["Verdict per profile<br/>raise point and fallback rules"]:::planned
     vec["Verdict vector<br/>plus not-applicable list"]:::planned
     outp["SARIF + per-path report"]:::planned
@@ -238,9 +238,9 @@ sequenceDiagram
     participant S as scan, PLANNED wk3
     participant C as containers.py, BUILT
     participant D as decoder.py, BUILT
-    participant V as vm.py, PLANNED wk2
+    participant V as vm.py, BUILT
     participant P as T1 and T2 profiles, PLANNED wk2
-    participant R as resolver.py, PLANNED wk2
+    participant R as resolver.py, BUILT
     U->>S: scan model.pt
     S->>C: open_torch_zip(path)
     C-->>S: archive/data.pkl bytes, is_torchscript False
@@ -276,7 +276,7 @@ sequenceDiagram
     participant S as scan, PLANNED wk3
     participant D as decoder.py and vm.py
     participant P1 as P1 profile, pandas 3.1.2, PLANNED wk2-3
-    participant R as resolver.py, PLANNED wk2
+    participant R as resolver.py, BUILT
     U->>S: scan frame.pkl
     S->>D: decode and run the raw stream
     D-->>S: effect E1 calls A at o1, GLOBAL G at o2, later effects
@@ -361,14 +361,15 @@ classDiagram
         +int global_pos
         +int stream
         +int pass_no
+        +tuple const_args
     }
     class ResolvedCallable {
-        +CallEffect call
+        +CallEffect effect
         +str module
         +str name
         +CallableClass cls
         +str source
-        +tuple~str~ reach_path
+        +tuple~str~ reach_path PLANNED
     }
     class CallableClass {
         <<enumeration>>
@@ -429,7 +430,7 @@ classDiagram
     LoaderProfile ..> PickleStream : selects
     PickleStream ..> DecodeResult : decoded into
     DecodeResult ..> CallEffect : VM emits
-    ResolvedCallable *-- CallEffect : call
+    ResolvedCallable *-- CallEffect : effect
     ResolvedCallable --> CallableClass
     PassResult "1" *-- "*" ResolvedCallable : findings
     ProfileVerdict "1" *-- "1..*" PassResult : passes
@@ -552,8 +553,7 @@ class VerdictVector:
     def worst(self) -> Severity | None: ...  # secondary summary; None when no profile applied
 
 
-# ---- PLANNED ----
-class CallableClass(StrEnum):  # ADR 0004; PLAN Task 4
+class CallableClass(StrEnum):  # BUILT: src/loaderlens/resolver.py (ADR 0004; PLAN Task 4)
     DIRECT_SINK = "direct_sink"
     KNOWN_GADGET = "known_gadget"
     ALLOWLISTED = "allowlisted"
@@ -628,16 +628,20 @@ class CallEffect:  # BUILT: src/loaderlens/vm.py (PLAN Task 3)
     global_pos: int | None  # offset of the GLOBAL/STACK_GLOBAL/EXT that produced the callee
     stream: int  # index in the profile's stream schedule
     pass_no: int  # 1, or 2 for a retry pass (P1)
+    # REDUCE and INST/OBJ with args: the positional args when each is a str/int/bytes
+    # constant (bool excluded) or an object reference (GlobalRef, CallResult); else None.
+    # The resolver folds getattr(M, "x") / __import__("m") chains with it.
+    const_args: tuple[object, ...] | None = None
 
 
 @dataclass(frozen=True)
-class ResolvedCallable:  # PLAN Tasks 4 and 6
-    call: CallEffect
-    module: str  # after alias normalisation (posix/nt -> os) and any profile remap
-    name: str
+class ResolvedCallable:  # BUILT: src/loaderlens/resolver.py (PLAN Task 4)
+    effect: CallEffect
+    module: str  # after alias normalisation (posix/nt -> os); for a folded call, the callee
+    name: str  # the constant getattr/__import__ chain reaches. Profile remap: PLANNED Task 5
     cls: CallableClass
-    source: str  # citation of the seed entry, or "default" for UNKNOWN
-    reach_path: tuple[str, ...]  # secondary, depth-capped; only for UNKNOWN; PLAN Task 14
+    source: str | None  # citation of the seed entry; None for UNKNOWN
+    # PLANNED wk8 (PLAN Task 14): reach_path: tuple[str, ...], secondary, only for UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -657,7 +661,7 @@ class PassResult:  # PLAN Tasks 6 and 7
 | `PickleStream`, `TorchZip`, `NotTorchZip`, `ContainerError` | `containers.py` | BUILT. A `chain` field for nested containers is PLANNED (week 9) |
 | `Effect`, `Outcome`, `Severity`, `severity`, `ProfileVerdict`, `VerdictVector` | `verdict.py` | BUILT (week 2) |
 | `CallEffect`, `VMResult(effects, stop, stop_pos, globals, error)`, `Limits`, `run_streams` | `vm.py` | BUILT (week 2, Task 3) |
-| `CallableClass`, `ResolvedCallable` | `resolver.py` | PLANNED (Tasks 4, 6) |
+| `CallableClass`, `ResolvedCallable`, `normalize`, `classify_name`, `resolve`, `classify`, `load_seed_entries` | `resolver.py` | BUILT (week 2, Task 4); `reach_path` PLANNED (Task 14) |
 | `LoaderProfile`, `StreamSchedule`, `FindClassRule`, `FallbackRule` | `profiles.py` | PLANNED (Task 5) |
 | `PassResult` | `scan.py` | PLANNED (Tasks 6, 7) |
 

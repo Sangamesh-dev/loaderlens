@@ -494,3 +494,36 @@ def test_c_build_on_a_builtin_needs_a_none_state(state: bytes) -> None:
     assert vm(data, "c_pickle").stop is StopReason.MALFORMED
     assert vm(data, "py_unpickler").stop is None  # pickle.py: `if state:`
     assert vm(P2 + b"]Nb.", "c_pickle").stop is None
+
+
+# --- text literals are read per flavour (tests/test_literals.py has the observed table) ---------
+
+SYSTEM = b"cos\nsystem\n(S'x'\ntR."
+
+
+@pytest.mark.parametrize("literal", [b"I0x10\n", b"L0x10L\n", b"I0b11\n", b"F1.5\n", b"Finf\n"])
+def test_a_sink_after_a_literal_both_flavours_read_is_reported(literal: bytes) -> None:
+    for flavour in FLAVOURS:
+        r = vm(literal + b"0" + SYSTEM, flavour)
+        assert (calls(r), r.stop) == ([("os", "system", "REDUCE")], None), flavour
+
+
+@pytest.mark.parametrize(
+    ("literal", "py_stop", "c_stop"),
+    [
+        (b"I010\n", StopReason.MALFORMED, None),  # py int("010", 0) raises; C reads octal 8
+        (b"I+01\n", StopReason.MALFORMED, None),
+        (b"F1_0\n", None, StopReason.MALFORMED),  # C float has no underscores
+        (b"F1e999\n", None, StopReason.MALFORMED),  # C: OverflowError
+        (b"I07777777777777\n", StopReason.MALFORMED, StopReason.UNMODELLED_OPCODE),  # C long width
+    ],
+)
+def test_a_literal_one_flavour_refuses_stops_only_that_flavour(
+    literal: bytes, py_stop: StopReason | None, c_stop: StopReason | None
+) -> None:
+    for flavour, stop in (("py_unpickler", py_stop), ("c_pickle", c_stop)):
+        r = vm(literal + b"0" + SYSTEM, flavour)
+        assert r.stop is stop, flavour
+        assert calls(r) == ([] if stop else [("os", "system", "REDUCE")]), flavour
+        if stop:
+            assert r.stop_pos == 0, flavour
