@@ -215,7 +215,7 @@ def test_json_carries_top_level_recommendations_and_whys(tmp_path: Path) -> None
 
 
 def test_a_refused_container_is_told_not_to_load(tmp_path: Path) -> None:
-    v = scan_path(write_torch_case(tmp_path / "x.pt", "refused_layout"))
+    v = scan_path(write_torch_case(tmp_path / "x.pt", "duplicate_data_pkl"))
     assert recommendations(v)[0]["id"] == "unanalyzable"
     clean = scan_path(torch_zip(tmp_path, clean_state_dict(), name="c.pt"))
     assert [r["id"] for r in recommendations(clean)] == ["safetensors"]

@@ -59,7 +59,7 @@ def test_clean_zip_clean_everywhere(tmp_path: Path) -> None:
 
 
 def test_refused_container_is_unanalyzable_for_torch(tmp_path: Path) -> None:
-    v = scan_path(write_torch_case(tmp_path / "x.pt", "refused_layout"))
+    v = scan_path(write_torch_case(tmp_path / "x.pt", "duplicate_data_pkl"))
     for key in TORCH:
         assert pairs(v)[key] == (NONE, UNAN), key
     assert any("ContainerError" in n for p in v.verdicts if p.key == T1 for n in p.notes)

@@ -43,7 +43,7 @@ def test_stack_global_canary_exits_1(tmp_path: Path) -> None:
 
 
 def test_refused_container_exits_2(tmp_path: Path) -> None:
-    r = cli("scan", str(write_torch_case(tmp_path / "x.pt", "refused_layout")))
+    r = cli("scan", str(write_torch_case(tmp_path / "x.pt", "duplicate_data_pkl")))
     assert r.returncode == 2, (r.stdout, r.stderr)
     assert "UNANALYZABLE" in r.stdout
 

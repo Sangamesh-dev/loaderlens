@@ -259,7 +259,7 @@ export function LiveApp() {
             </ol>
             <p class="hero-links">
               <button class="linkbtn" onClick={() => onSample(SAMPLES[1], "compare")}>
-                0 misses, 0 false positives, 0 errors on our 35-sample benchmark (vs 4 other scanners) <Arrow />
+                0 misses, 0 false positives, 0 errors on our 33-sample benchmark (vs 4 other scanners) <Arrow />
               </button>
               <a class="linkbtn" href={GITHUB_BASE} target="_blank" rel="noopener noreferrer">GitHub</a>
               <button class="linkbtn" onClick={() => onSample(SAMPLES[1], "how")}>How it works</button>

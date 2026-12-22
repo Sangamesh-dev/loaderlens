@@ -33,7 +33,7 @@ flowchart LR
     end
     subgraph testonly["Test and benchmark time only"]
         oracle["Oracle environments<br/>.venv-oracle-215, .venv-oracle-251"]:::external
-        bench["Benchmark scanners<br/>PickleScan, modelaudit-picklescan"]:::external
+        bench["Benchmark scanners<br/>PickleScan, ModelScan,<br/>modelaudit-picklescan, fickling"]:::external
     end
     explainer["Optional explainer<br/>LLM narrates a finished verdict"]:::planned
     dev -->|"loaderlens scan FILE"| ll
@@ -680,13 +680,13 @@ flowchart LR
     subgraph proc["LoaderLens process"]
         cont["containers<br/>size cap, stored names, refuse ambiguity · BUILT"]:::secure
         dec["decoder<br/>op budget, stop reasons · BUILT"]:::secure
-        vmn["vm<br/>stack, memo and nesting caps"]:::planned
-        res["resolver<br/>names stay strings, never imported"]:::planned
+        vmn["vm<br/>stack, memo and nesting caps · BUILT"]:::secure
+        res["resolver<br/>names stay strings, never imported · BUILT"]:::secure
         ver["verdict<br/>effect x outcome, fail-closed · BUILT"]:::secure
         nonet["No network access<br/>package and default tests"]:::secure
     end
     subgraph static["Trusted static data, versioned in the repo"]
-        seeds[("Sinks and allowlists<br/>cited TOML")]:::planned
+        seeds[("Sinks and allowlists<br/>cited TOML · BUILT")]:::secure
         snap[("Wheel snapshot index<br/>AST-derived JSON, never imported")]:::planned
     end
     subgraph iso["Isolated: test time only"]
@@ -734,14 +734,14 @@ flowchart LR
 | The scan itself crashes (memory, a bug) | Exit 2 with "treat as UNANALYZABLE", not a traceback with exit 1 | `cli.main` | `test_a_scan_that_crashes_exits_2` |
 | Truncated, malformed or empty stream | `StopReason` `TRUNCATED` / `MALFORMED` / `INVALID_OPCODE`, ops kept → `UNANALYZABLE` (a sink that ran first still makes it `CRITICAL`) | `decoder.decode`; mapping in `scan` | `test_stop_reasons`, `test_decode_truncated_is_incomplete`, `test_decode_empty_is_incomplete`; mapping TODO week 3 |
 | Huge single argument (e.g. BINBYTES8) exhausting memory | Zip: the member cap bounds it. Raw files: an input-size cap | `containers`; `scan` | Zip: `test_oversized_data_pkl_is_refused`; raw: `test_raw_file_over_the_cap_is_unanalyzable` (`scan.MAX_RAW_BYTES`, 512 MiB; at most cap + 1 bytes are read) |
-| Deep nesting: stack/memo growth, containers inside containers | VM stack, memo and nesting caps → `LIMIT_EXCEEDED`; container depth cap | `vm`; `containers` | TODO week 2 (VM), week 9 (containers) |
+| Deep nesting: stack/memo growth, containers inside containers | VM stack, memo and nesting caps → `LIMIT_EXCEEDED`; container depth cap | `vm`; `containers` | VM: `test_caps_stop_with_limit_exceeded`; containers: TODO week 9 |
 | Protocol > 5 or `NEXT_BUFFER`/`READONLY_BUFFER` read as complete | Stop reasons `UNSUPPORTED_PROTOCOL` / `BUFFER_OPCODE`; never `complete` | `decoder.decode` | `test_stop_reasons` |
 | Parser differential: decoder vs C `_pickle` vs `pickle._Unpickler` on GLOBAL/INST arguments and memo indices | Raw-byte operand parsing ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); differential oracle against both unpicklers, with their known disagreements listed in `C_DIFFERS` | `decoder` | `test_find_class_arguments_match`, `test_memo_indices_predict_real_lookup` (oracle) |
-| Parser differential: torch C++ zip reader vs `zipfile` (prefix, case, stored names, data before the first record) | Follow the rules observed against real torch 2.15.0 and 2.5.1; refuse where torch's pick is not reproducible | `containers._torch_layout` + oracle | `test_real_torch_load_behaviour`, `test_open_torch_zip_agrees_with_real_torch`, `test_real_torch_save_layout_is_found` (oracle, in `.venv-oracle-215` and `.venv-oracle-251`) |
-| Resolver imports a module named in the pickle | Names stay strings; classification by seed table and AST of a pinned snapshot; no `importlib` in `resolver` ([ADR 0004](adr/0004-classify-callable-first-never-import.md)) | `resolver` | TODO week 2 (e.g. `sys.modules` unchanged after `classify`) |
-| Detection code calls a real loader | Hard rule in CLAUDE.md; review | `src/` | TODO week 10 (static test scanning `src/` for loader calls) |
+| Parser differential: torch C++ zip reader vs `zipfile` (prefix, case, stored names, data before the first record, a central directory that is not where the end record says) | Follow the rules observed against real torch 2.15.0 and 2.5.1; refuse where torch's pick is not reproducible | `containers._torch_layout` + oracle | `test_real_torch_load_behaviour`, `test_open_torch_zip_agrees_with_real_torch`, `test_real_torch_save_layout_is_found` (oracle, in `.venv-oracle-215` and `.venv-oracle-251`) |
+| Resolver imports a module named in the pickle | Names stay strings; classification by seed table and AST of a pinned snapshot; no `importlib` in `resolver` ([ADR 0004](adr/0004-classify-callable-first-never-import.md)) | `resolver` | `test_classifying_names_imports_prints_and_opens_nothing` |
+| Detection code calls a real loader | Hard rule in CLAUDE.md; review | `src/` | `test_no_source_file_imports_evaluates_or_loads` |
 | Oracle payload escapes `tmp_path` or reaches the network | Benign canaries only, built in-test, marker in `tmp_path`; `oracle` marker deselected by `addopts`; separate venvs ([ADR 0005](adr/0005-real-loaders-oracle-only.md)) | `tests/`, `pyproject.toml` | `test_canary_fires_under_stdlib_pickle` (marker appears in `tmp_path`) |
-| Network use by the tool | No network code; runtime `dependencies = []` | `pyproject.toml`, `src/` | TODO week 10 (socket-blocking fixture) |
+| Network use by the tool | No network code; runtime `dependencies = []` | `pyproject.toml`, `src/` | `test_no_source_file_imports_evaluates_or_loads` (bans `socket` and `subprocess`); TODO week 10 (socket-blocking fixture) |
 | LLM output changes a verdict | No LLM dependency; any explainer reads a finished `VerdictVector` only ([ADR 0002](adr/0002-llm-out-of-detection-path.md)) | architecture | TODO when an explainer is scheduled |
 
 ## 8. Extension points
@@ -800,13 +800,11 @@ flowchart LR
     linkStyle default stroke:#5F5E5A,stroke-width:1.5px
 ```
 
-**Benchmark** (PLANNED, week 3, PLAN Task 9).
-- **Corpus:** generated from `tests/canaries.py` into a temporary directory, never committed (`corpus/README.md`). Each sample carries an expected verdict vector.
-- **Runs:** LoaderLens runs in-process. PickleScan and modelaudit-picklescan run as local subprocesses from a separate `bench/.venv`. Installing that venv needs approval.
-- **Output:** one table. LoaderLens contributes its vector; the other scanners contribute their single verdict.
-- **Ablation:** a second LoaderLens run with loader emulation turned off. That means one generic unrestricted profile with no fallback passes and no per-loader raise points. The difference between the two runs measures what loader faithfulness adds.
-- **Scheduled:** the ablation switch is in PLAN Task 9 (`scan_path(..., emulate_loaders=False)`). ModelScan and fickling come later, without a week.
-- **No scanners in the default suite:** default tests cover only the table formatter.
+**Benchmark** (BUILT: `bench/run_bench.py`, results in [bench/RESULTS.md](../bench/RESULTS.md)).
+- **Corpus:** generated by `bench/corpus.py` into a temporary directory, never committed (`corpus/README.md`). `bench/truth.py` decides malicious or benign by loading each sample with the real loader.
+- **Runs:** every tool is a local subprocess. PickleScan, ModelScan, modelaudit-picklescan and fickling live in a separate `bench/.venv` (versions in [bench/VERSIONS.md](../bench/VERSIONS.md)).
+- **Output:** `bench/RESULTS.md` and `bench/results.json`. `tests/test_published_numbers.py` checks every place that quotes them.
+- **Ablation:** a second LoaderLens run (`--ablation`) with loader emulation turned off: one generic unrestricted profile with no fallback passes and no per-loader raise points. The difference between the two runs measures what loader faithfulness adds.
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Arial, sans-serif", "fontSize": "14px", "lineColor": "#5F5E5A", "primaryTextColor": "#2C2C2A"}}}%%

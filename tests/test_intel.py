@@ -54,7 +54,7 @@ def test_file_info_of_a_raw_pickle_and_of_a_file_with_no_pickle(tmp_path: Path) 
 
 
 def test_file_info_of_a_refused_zip_says_nothing_was_scanned(tmp_path: Path) -> None:
-    path = write_torch_case(tmp_path / "x.pt", "refused_layout")
+    path = write_torch_case(tmp_path / "x.pt", "duplicate_data_pkl")
     info = scan_path(path).file_info
     assert info is not None and info.container == "zip (refused)"
     assert not [s for s in info.streams if s.member]

@@ -4,7 +4,7 @@
 
 export const HEADLINE_SENTENCE =
   "Only tool with 0 misses, 0 false positives and 0 errors on this corpus " +
-  "(19 malicious, 16 benign).";
+  "(17 malicious, 16 benign).";
 
 export interface InvocationRow {
   tool: string;
@@ -25,8 +25,9 @@ export const INVOCATION: InvocationRow[] = [
 
 export const LIMITATIONS: string[] = [
   "Self-authored corpus: every sample was written for this benchmark, so it reflects the author's model of each tool. The external category mitigates this with 3 samples that rebuild publicly disclosed bypass classes (CVE-2025-1944, CVE-2025-1945, Hide-and-Seek arXiv:2508.19774).",
-  "Small n: 19 malicious and 16 benign models; a single sample moves a rate several points. Raw k/n counts are shown beside every rate.",
+  "Small n: 17 malicious and 16 benign models; a single sample moves a rate several points. Raw k/n counts are shown beside every rate.",
   "Startup-dominated timings: samples are ~KB, so ms/file and MB/s measure process + interpreter startup, not scan throughput.",
   "Scanner versions: picklescan 1.0.5, modelscan 0.8.8, modelaudit-picklescan 0.2.1, fickling 0.1.13, torch 2.15.0+cpu. Results are specific to these versions.",
   "Unanalyzable on 1/16 benign samples (legacy raw torch pickle format), counted separately from false positives.",
+  "Withheld samples: two samples are left out of the corpus and of every number here until the affected vendors have been told. LoaderLens called neither of them clean.",
 ];

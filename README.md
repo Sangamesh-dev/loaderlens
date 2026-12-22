@@ -1,62 +1,227 @@
-# LoaderLens
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+  <img alt="LoaderLens" src="docs/assets/banner-light.svg" width="100%">
+</picture>
 
-LoaderLens is an early-stage (v0.0.1), local-first static analyzer for pickle-based ML model files.
-Status: it scans a torch zip or a raw pickle for five loader profiles: torch 2.15.0 and 2.5.1 `torch.load` in their `weights_only` modes, and pandas 3.1.2 `read_pickle`. Each profile is checked against the real loader in oracle tests. Other loaders (numpy, joblib, legacy torch, …) are not modelled yet.
-It aims to model how real loaders (torch.load, numpy.load, joblib.load, pandas.read_pickle, …) actually reach `pickle`: which containers they unpack, which unpickler class they use, and what they do when a stream fails to parse.
-Each resolved callable is classified as a direct sink, known gadget, allowlisted constructor or unknown, rather than matched against a denylist.
-It never executes the file, makes no network calls, and needs no LLM to give a verdict.
-See [docs/SCOPE.md](docs/SCOPE.md) for what is in and out of scope, and [docs/COMPETITORS.md](docs/COMPETITORS.md) for how it relates to existing tools.
-The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), with decisions recorded in [docs/adr/](docs/adr/).
+**LoaderLens tells you what a pickle-based model file would do in each loader, without running it.**
 
-## Quickstart
+It is a local, static scanner for PyTorch and pandas pickle files. You get one verdict per loader version and mode, with the opcodes behind it.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -e .
-.venv\Scripts\loaderlens scan model.pt                 # text: one row per loader profile
-.venv\Scripts\loaderlens scan model.pt --json          # the full verdict vector
-.venv\Scripts\loaderlens scan model.pt --sarif out.sarif --profiles T1,T8
-.venv\Scripts\loaderlens scan model.pt --budget 50000000  # more analysis steps for a huge model
-```
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-3A404B)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3A404B)](pyproject.toml)
+[![CI](https://github.com/sangamesh-dev/loaderlens/actions/workflows/ci.yml/badge.svg)](https://github.com/sangamesh-dev/loaderlens/actions/workflows/ci.yml)
+[![Pages](https://github.com/sangamesh-dev/loaderlens/actions/workflows/pages.yml/badge.svg)](https://github.com/sangamesh-dev/loaderlens/actions/workflows/pages.yml)
 
-The output is one verdict per loader profile, not one per file. Below is the real output for `canary.pt`, a benign test canary built by `tests/canaries.py`. It is a torch zip whose `data.pkl` reaches `builtins.open` through STACK_GLOBAL, to append to a marker file. Scanning it ran nothing, and the marker was never created.
+[![Scanning the sample canary in the browser: progress, verdict per loader, then the evidence for one call](docs/assets/demo.gif)][live]
+
+[Try it in your browser →][live] The file you drop is scanned on your machine and is never uploaded.
+
+## The problem
+
+A pickle file can call any Python function while it loads, and many model files are pickles. Scanners look for known bad names, but each loader opens the file in its own way, and that gap can be used to hide a payload. The [Hide-and-Seek paper](https://arxiv.org/abs/2508.19774) found 22 ways that five ML frameworks reach pickle, 19 of them missed by every scanner it tested. [CVE-2025-1944](https://github.com/advisories/GHSA-7q5r-7gvp-wc82) is a small example: one changed file name inside the zip made PickleScan crash, while PyTorch still loaded the model.
+
+## What's different
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/verdict-vector-dark.svg">
+  <img alt="canary.pt in four loaders. torch 2.15.0 with weights_only=True: blocked. torch 2.15.0 with weights_only=False: runs builtins.open. torch 2.5.1 default: runs builtins.open. torch 2.5.1 with weights_only=True: blocked." src="docs/assets/verdict-vector-light.svg" width="100%">
+</picture>
+
+*Same bytes, different loaders, different outcomes. The four scanners we benchmarked give one answer per file; LoaderLens gives one per loader.*
+
+- **A verdict per loader.** Every loader version and mode gets its own result, so you can see which one is exposed.
+- **The loader's own error handling.** When a stream is malformed, LoaderLens follows what the real loader does next. pandas, for example, [retries with a second unpickler](https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L228-L254).
+- **Callables are classified.** Each one is a direct sink, a known gadget, an allowed constructor or unknown. Unknown is reported; it never passes as safe.
+- **Nothing is executed.** Names in the file stay strings. LoaderLens never imports them and never calls a loader.
+
+## Results
+
+0 misses, 0 false positives and 0 errors on our 33-sample benchmark (17 malicious, 16 benign) vs 4 other scanners. LoaderLens detected 14 of the 17 malicious samples and flagged the other 3 as unanalyzable, which it never reports as clean; fickling detected all 17, but also flagged 15 of the 16 benign files.
+
+| Scanner | Detected | Missed | Unanalyzable | False positives | Errors |
+|---|---|---|---|---|---|
+| **LoaderLens 0.0.1** | 14/17 | **0/17** | 3/17 | **0/16** | **0/34** |
+| PickleScan 1.0.5 | 10/17 | 0/17 | n/a | 0/16 | 7/34 |
+| ModelScan 0.8.8 | 8/17 | 1/17 | n/a | 0/16 | 8/34 |
+| modelaudit-picklescan 0.2.1 | 16/17 | 0/17 | n/a | 7/16 | 1/34 |
+| fickling 0.1.13 | 17/17 | 0/17 | n/a | 15/16 | 0/34 |
+
+"Missed" means a malicious sample was called clean. Errors are counted over all 34 generated files; one never runs its canary, so it is in neither group. Every cell is in [bench/RESULTS.md](bench/RESULTS.md), and the raw data in [bench/results.json](bench/results.json).
+
+**Read these numbers with care:**
+
+- We wrote every sample ourselves, so the corpus reflects what we thought of. Three samples rebuild publicly disclosed bypasses.
+- 33 samples is few. One sample moves a rate by about six points.
+- LoaderLens could not analyse 1 of the 16 benign files, and says so.
+- Two samples are left out until the affected vendors have been told. LoaderLens called neither of them clean.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
+  <img alt="Model file, unpack, decode, VM, resolver, profiles, verdict vector. For canary.pt: archive/data.pkl, 9 opcodes, builtins.open via REDUCE at byte 57, direct sink, T2 runs it and T1 blocks it." src="docs/assets/pipeline-light.svg" width="100%">
+</picture>
+
+The orange line follows one real file, the sample on the [demo site][live]. T1 is torch 2.15.0 with `weights_only=True`; T2 is the same version with `weights_only=False`. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the full design, and [docs/LOADER_MATRIX.md](docs/LOADER_MATRIX.md) cites the loader source for each rule.
+
+## Example finding
+
+`canary.pt` is a harmless test file. If it were loaded, it would open a marker file for writing and do nothing else.
 
 ```text
 $ loaderlens scan canary.pt
 canary.pt
 T1@2.15.0[weights_only=True]   NONE              BLOCKED_BY_LOADER     UnpicklingError: Unsupported operand 140
-T2@2.15.0[weights_only=False]  SINK              COMPLETES             builtins.open (direct_sink, REDUCE) at archive/data.pkl@48
-T8@2.5.1[default]              SINK              COMPLETES             builtins.open (direct_sink, REDUCE) at archive/data.pkl@48
+T2@2.15.0[weights_only=False]  SINK              COMPLETES             builtins.open (direct_sink, REDUCE) at archive/data.pkl@57
+T8@2.5.1[default]              SINK              COMPLETES             builtins.open (direct_sink, REDUCE) at archive/data.pkl@57
 T8@2.5.1[weights_only=True]    NONE              BLOCKED_BY_LOADER     UnpicklingError: Unsupported operand 140
 not applicable: P1@3.1.2
 worst: CRITICAL (T2@2.15.0[weights_only=False], T8@2.5.1[default])
-(exit 1)
 ```
 
-The same file is blocked by torch's weights-only unpickler, but it reaches a sink under `weights_only=False` and under torch 2.5.1's default mode. P1 does not apply: `pickle.load` would raise on the zip's first bytes before running anything.
+The HTML report and the demo site show the same finding with its evidence: the opcode that names the callable, the one that invokes it, and what each loader does.
 
-The next example is a full `nn.Linear(4, 3)` saved with `torch.save` (real output):
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/drawer-dark.png">
+  <img alt="Evidence drawer for builtins.open: why it is critical, how it was resolved, the opcodes from byte 18 to byte 57, and the result in each loader" src="docs/assets/drawer-light.png" width="100%">
+</picture>
 
-```text
-$ loaderlens scan linear_full.pt
-linear_full.pt
-T1@2.15.0[weights_only=True]   NONE              BLOCKED_BY_LOADER     UnpicklingError: Unsupported global: GLOBAL torch.nn.modules.linear.Linear was not an allowed global
-T2@2.15.0[weights_only=False]  SAFE_ONLY         COMPLETES             -
-T8@2.5.1[default]              SAFE_ONLY         COMPLETES             -
-T8@2.5.1[weights_only=True]    NONE              BLOCKED_BY_LOADER     UnpicklingError: Unsupported global: GLOBAL torch.nn.modules.linear.Linear was not an allowed global
-P1@3.1.2                       NONE              BLOCKED_BY_LOADER     UnpicklingError: A load persistent id instruction was encountered, but no persistent_load function w
-not applicable: -
-worst: LOW (T1@2.15.0[weights_only=True], T8@2.5.1[weights_only=True], P1@3.1.2)
-(exit 0)
+## Quickstart
+
+LoaderLens is not on PyPI yet. Install it from source with Python 3.12 or newer. It has no runtime dependencies.
+
+```bash
+git clone https://github.com/sangamesh-dev/loaderlens
+cd loaderlens
+python -m pip install .
+loaderlens scan model.pt
 ```
+
+| Option | What it does |
+|---|---|
+| `--json` | Print the full verdict vector as JSON |
+| `--sarif out.sarif` | Also write SARIF 2.1.0 |
+| `--html report.html` | Also write a single-file HTML report that works offline |
+| `--profiles T1,T8` | Check only these loaders |
+| `--budget 50000000` | Allow more analysis steps for a very large file (default 10,000,000) |
 
 Exit codes, checked in this order:
 
 | Code | Meaning |
 |---|---|
-| 3 | No profile applies |
-| 1 | A profile reaches a sink or an unknown callable |
-| 2 | A profile is unanalyzable, or the file cannot be read |
-| 0 | Every profile is clean or blocked by the loader |
+| 3 | No loader profile applies to this file |
+| 1 | A loader would reach a dangerous or unknown callable |
+| 2 | A loader's result could not be determined, or the file could not be read |
+| 0 | No loader reaches anything dangerous or unknown, or the loader blocks the file |
 
-Licensed under Apache-2.0.
+## Built today
+
+- A verdict per loader, in the terminal, the HTML report and the browser
+- An evidence view for each finding: opcodes, how the name was resolved, and the result in each loader
+- File details, and recommendations that cite their source
+- JSON, SARIF 2.1.0 and an offline HTML report
+- A browser demo with a page on what it does with your file
+- A work budget, so a hostile file ends as unanalyzable and not as a hang
+
+## Roadmap
+
+None of this exists yet:
+
+- More loaders: numpy, joblib and the legacy torch format
+- `loaderlens demo` and a PyPI release
+- A GitHub Action
+- A page to compare loaders side by side
+- Reachability analysis for unknown callables
+
+## More
+
+<details>
+<summary>Supported formats</summary>
+
+| File | Loaders checked |
+|---|---|
+| PyTorch zip (`torch.save`) | torch 2.15.0 and 2.5.1, each with `weights_only` on and off |
+| Raw pickle | pandas 3.1.2 `read_pickle` |
+
+PyTorch files are recognised by content. For pandas, a compression extension such as `.gz` counts too, because `read_pickle` goes by it.
+
+LoaderLens does not model the legacy torch format, tar files or compressed pandas pickles yet, and reports them as unanalyzable. `torch.load` also reads a raw pickle through its legacy path, so a clean raw pickle exits with 2. If you only load it with pandas, use `--profiles P1`.
+
+</details>
+
+<details>
+<summary>Security methodology</summary>
+
+- **Real loaders check the model.** Oracle tests load files the test has just made with the real torch and pandas, and compare what happened with the prediction.
+- **Verdicts are pinned.** [tests/test_golden.py](tests/test_golden.py) compares each recorded verdict field by field, so none can change unnoticed.
+- **Only benign canaries.** No malicious file is created, downloaded or committed. A canary can only write a marker file. The rules are in [corpus/README.md](corpus/README.md).
+- **A fresh review before each merge.** The question is always the same: is there an input where LoaderLens reports less than the real loader runs?
+
+</details>
+
+<details>
+<summary>Privacy</summary>
+
+The command-line tool makes no network calls. The demo site runs the same Python code in your browser through Pyodide, which it downloads from `cdn.jsdelivr.net`. The file you drop stays in the browser tab, and a [browser test](tests/e2e/test_site.py) checks that none of it is sent anywhere.
+
+</details>
+
+<details>
+<summary>Threat model and limitations</summary>
+
+The model file is the only untrusted input. LoaderLens reads its bytes and nothing else from it. The [threat model](docs/ARCHITECTURE.md#7-trust-boundaries--the-tools-own-threat-model) lists each threat with its test, or a TODO where there is none yet.
+
+- A clean verdict covers the loader versions in the table above and nothing else.
+- LoaderLens looks at what runs during loading. It does not judge weights, or code you run afterwards.
+- Reports list at most 1,000 findings per loader. Counts and verdicts always cover all of them.
+
+</details>
+
+<details>
+<summary>Development setup</summary>
+
+You need Python 3.12 and Node 22.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]" build hatchling
+(cd ui && npm ci)
+python scripts/build_ui.py         # the HTML report
+python scripts/build_site.py       # the demo site, in site/dist
+```
+
+Rebuild both before you run the tests: some of them read the built files.
+
+</details>
+
+<details>
+<summary>Testing</summary>
+
+| Command | Last run |
+|---|---|
+| `python -m pytest -q` | 712 passed, 1 skipped |
+| `python -m pytest -q -m oracle` with torch 2.15.0 | 585 passed, 1 skipped |
+| `python -m pytest -q -m oracle` with torch 2.5.1 | 585 passed, 1 skipped |
+| `python -m pytest -q -m e2e` (needs Playwright) | 24 passed |
+| `npm test` in `ui/` | 127 passed |
+
+Counts are from Windows with Python 3.12, 2026-12-22. The oracle runs need their own environments; [pyproject.toml](pyproject.toml) has the commands. Without torch, `-m oracle` runs the standard-library part and skips the rest.
+
+</details>
+
+<details>
+<summary>Contributing</summary>
+
+Issues and pull requests are welcome. Start a bug fix with a test that fails. Never attach or commit a real malicious file: describe it, or rebuild it as a benign canary. If you found a way past the scanner, please follow [SECURITY.md](SECURITY.md) first.
+
+</details>
+
+<details>
+<summary>License</summary>
+
+[Apache-2.0](LICENSE).
+
+</details>
+
+[live]: https://sangamesh-dev.github.io/loaderlens/
