@@ -70,6 +70,19 @@ def test_ablation_is_one_generic_profile_that_still_flags_a_sink(tmp_path: Path)
     assert v["verdicts"][0]["effect"] == "SINK"
 
 
+def test_html_report_is_written_with_embedded_vector_and_bench(tmp_path: Path) -> None:
+    path = tmp_path / "canary.pkl"
+    path.write_bytes(canary_reduce(MARKER, via="GLOBAL"))
+    bench = tmp_path / "bench.json"
+    bench.write_text(json.dumps({"samples": [], "metrics": {}, "tools": []}), encoding="utf-8")
+    out = tmp_path / "report.html"
+    r = cli("scan", str(path), "--html", str(out), "--bench-json", str(bench))
+    assert r.returncode == 1, r.stderr  # the canary is a sink
+    html = out.read_text(encoding="utf-8")
+    assert "loaderlens-data" in html and '"bench":' in html
+    assert "__LOADERLENS_DATA__" not in html  # placeholder was filled
+
+
 def test_ablation_keeps_the_storage_allowlist_so_a_benign_model_is_clean(tmp_path: Path) -> None:
     from canaries import clean_state_dict
 

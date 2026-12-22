@@ -6,11 +6,12 @@ Exit codes (PLAN Task 8), checked in this order: 3 no profile applies; 1 any SIN
 UNKNOWN_CALLABLE effect; 2 any UNANALYZABLE outcome, or the file cannot be read; else 0."""
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from loaderlens import __version__
-from loaderlens.report import to_json, to_sarif, to_text
+from loaderlens.report import to_html, to_json, to_sarif, to_text
 from loaderlens.scan import scan_path, select
 from loaderlens.verdict import Effect, Outcome, VerdictVector
 
@@ -32,6 +33,12 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("file", type=Path)
     scan.add_argument("--json", action="store_true", help="print the full verdict vector as JSON")
     scan.add_argument("--sarif", type=Path, metavar="OUT", help="also write SARIF 2.1.0 here")
+    scan.add_argument(
+        "--html", type=Path, metavar="PATH", help="also write a single-file HTML report"
+    )
+    scan.add_argument(
+        "--bench-json", type=Path, metavar="PATH", help="benchmark JSON to embed in the HTML report"
+    )
     scan.add_argument("--profiles", help="comma-separated profile keys or row ids (e.g. T1,T8)")
     scan.add_argument(
         "--ablation",
@@ -56,6 +63,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.sarif:  # the machine output CI uploads: write it before printing text can fail
             args.sarif.write_text(to_sarif(v), encoding="utf-8")
+        if args.html:  # a self-contained offline report; attacker strings are escaped by to_html
+            bench = (
+                json.loads(args.bench_json.read_text(encoding="utf-8"))
+                if args.bench_json
+                else None
+            )
+            sarif_text = to_sarif(v) if args.sarif else None
+            args.html.write_text(to_html(v, bench=bench, sarif=sarif_text), encoding="utf-8")
         out = to_json(v) if args.json else to_text(v)
         if hasattr(sys.stdout, "reconfigure"):  # a member name may hold any character
             sys.stdout.reconfigure(errors="backslashreplace")
