@@ -1,0 +1,71 @@
+"""The single-file HTML report (PLAN Task 11 UI, wired in Task 10): report.to_html embeds the
+verdict (and optional bench) JSON into the built template, escaping "</" so attacker-controlled
+strings cannot break out of the <script> block. The report loads nothing from the network."""
+
+import json
+import re
+from pathlib import Path
+
+from loaderlens.report import to_html, to_json
+from loaderlens.scan import scan_path
+
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE = ROOT / "src" / "loaderlens" / "data" / "report_template.html"
+
+# Minimal template so the escaping/XSS tests do not depend on the built asset.
+MINI = (
+    '<!doctype html><script type="application/json" '
+    'id="loaderlens-data">__LOADERLENS_DATA__</script>'
+)
+
+
+def _raw_global_call(module: str, name: str, path: Path) -> Path:
+    # protocol-0 GLOBAL <module>\n<name>\n, EMPTY_TUPLE, REDUCE, STOP: calls module.name()
+    path.write_bytes(b"c" + module.encode() + b"\n" + name.encode() + b"\n)R.")
+    return path
+
+
+def test_html_embeds_the_vector_json(tmp_path: Path) -> None:
+    p = _raw_global_call("os", "system", tmp_path / "x.pkl")
+    v = scan_path(p)
+    html = to_html(v, template=MINI)
+    block = re.search(r'id="loaderlens-data">(.*?)</script>', html, re.S)
+    assert block, "data block present"
+    data = json.loads(block.group(1).replace("<\\/", "</"))
+    assert data["vector"] == json.loads(to_json(v))
+    assert data["bench"] is None and data["sarif"] is None
+
+
+def test_real_template_report_has_no_network_references(tmp_path: Path) -> None:
+    p = _raw_global_call("os", "system", tmp_path / "x.pkl")
+    html = to_html(scan_path(p))  # default = the built template
+    for pat in (r'src\s*=\s*["\']https?:', r'href\s*=\s*["\']https?:', r'url\(\s*["\']?https?:'):
+        assert not re.search(pat, html, re.I), f"network reference matched {pat}"
+
+
+def test_xss_module_name_is_only_escaped(tmp_path: Path) -> None:
+    payload = "</script><img src=x onerror=alert(1)>"
+    p = _raw_global_call(payload, "x", tmp_path / "x.pkl")
+    v = scan_path(p)
+    reached = any(f.module == payload for pv in v.verdicts for f in pv.findings)
+    assert reached, "payload reached a finding"
+    html = to_html(v, template=MINI)
+    assert payload not in html  # never verbatim: the "</" would close the script block
+    # present only as escaped JSON, never verbatim
+    assert "<\\/script><img src=x onerror=alert(1)>" in html
+
+
+def test_template_is_under_400kb() -> None:
+    assert TEMPLATE.exists(), "run scripts/build_ui.py"
+    assert TEMPLATE.stat().st_size < 400 * 1024, TEMPLATE.stat().st_size
+
+
+def test_bench_json_is_embedded_when_provided(tmp_path: Path) -> None:
+    p = _raw_global_call("os", "system", tmp_path / "x.pkl")
+    v = scan_path(p)
+    bench = {"samples": [], "metrics": {}, "tools": []}
+    html = to_html(v, bench=bench, template=MINI)
+    block = re.search(r'id="loaderlens-data">(.*?)</script>', html, re.S)
+    assert block
+    data = json.loads(block.group(1).replace("<\\/", "</"))
+    assert data["bench"] == bench

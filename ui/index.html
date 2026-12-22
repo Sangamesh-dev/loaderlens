@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LoaderLens report</title>
+    <!-- The scanner fills this with the report JSON ("</" escaped). It is parsed as data and
+         rendered only through Preact text nodes; never evaluated or inserted as HTML. -->
+    <script type="application/json" id="loaderlens-data">__LOADERLENS_DATA__</script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
