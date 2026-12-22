@@ -102,9 +102,13 @@ passes = ["c_pickle", "py_unpickler"]
 retry_on = ["AttributeError", "ImportError", "ModuleNotFoundError", "TypeError", "ValueError"]
 remap = "pandas-3.1.2"
 persistent_load = "none"
+# compression="infer": a name ending in one of these (case-insensitive) is decompressed first
+compressed_extensions = [".tar", ".tar.gz", ".tar.bz2", ".tar.xz", ".gz", ".bz2", ".zip", ".xz", ".zst"]
 
 [profile.sources]
 container = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L235-L241"
+# line numbers read from the installed 3.1.2 wheel's pandas/io/common.py (no network this session)
+compressed_extensions = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/common.py#L531-L541"
 machine = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L242-L254"
 passes = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L248-L254"
 retry_on = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L228-L234"
