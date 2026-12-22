@@ -1,5 +1,5 @@
-import { useState } from "preact/hooks";
 import type { ReportData } from "../types";
+import { CopyButton } from "../CopyButton";
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -14,24 +14,13 @@ function download(name: string, text: string, type: string) {
 
 export function Export({ data }: { data: ReportData }) {
   const json = JSON.stringify(data.vector, null, 2);
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard?.writeText(json);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  }
 
   return (
     <div class="cards">
       <div class="card">
         <h2>Export the verdict</h2>
         <div class="controls">
-          <button class="btn" onClick={copy}>{copied ? "Copied" : "Copy JSON"}</button>
+          <CopyButton text={json} label="Copy JSON" />
           <button class="btn" onClick={() => download("verdict.json", json, "application/json")}>
             Download JSON
           </button>
@@ -44,7 +33,6 @@ export function Export({ data }: { data: ReportData }) {
             )
             : null}
         </div>
-        <p class="visually-hidden" role="status" aria-live="polite">{copied ? "JSON copied to clipboard" : ""}</p>
         {!data.sarif && (
           <p class="where">
             No SARIF is embedded in this report. Produce one alongside the HTML with:{" "}

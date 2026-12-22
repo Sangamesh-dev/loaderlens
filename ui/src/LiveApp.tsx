@@ -3,11 +3,15 @@ import type { Bench, ReportData } from "./types";
 import type { FromWorker, ToWorker } from "./worker-protocol";
 import { Shell } from "./Shell";
 import { ReportTabs, type TabId } from "./ReportTabs";
+import { parseVector } from "./data";
+import { GITHUB_BASE } from "./links";
+import { Arrow } from "./Icon";
+import { Privacy } from "./tabs/Privacy";
 
 const MAX_BYTES = 200 * 1024 * 1024;
 const MIN_SHOW = 600; // ms: keep the progress panel on screen long enough to read, even for a 40ms scan
 const STEP_MS = 140; // readability floor: each stage stays lit at least this long (brief: ~120ms)
-const GITHUB_URL = "https://github.com/loaderlens/loaderlens"; // placeholder
+const WATCHDOG = 5 * 60_000; // ms of worker silence after which a scan counts as failed
 
 type Sample = { label: string; file: string };
 const SAMPLES: Sample[] = [
@@ -31,6 +35,8 @@ type Status =
   | { k: "booting"; msg: string; chip?: Chip }
   | { k: "scanning"; chip?: Chip; stageIdx: number; counter: string }
   | { k: "report"; report: Report }
+  | { k: "privacy" }
+  | { k: "failed"; detail: string } // the scan broke: fail closed, exit code 2
   | { k: "error"; message: string };
 
 type ScanData = { container?: string; ops?: number; calls?: number; loaders?: number };
@@ -70,6 +76,8 @@ export function LiveApp() {
   const worker = useRef<Worker | null>(null);
   const bench = useRef<Bench | null>(null);
   const wheel = useRef<string | null>(null);
+  const send = useRef<(m: ToWorker) => void>(() => undefined);
+  const watchdog = useRef<number | undefined>(undefined);
   const pending = useRef<{ sample: boolean; tab: TabId; chip?: Chip }>({ sample: false, tab: "verdict" });
   // Pacing state: real event data, the finished report (once it arrives), and the display cursor.
   const scan = useRef<{ data: ScanData; report?: Report; start: number; idx: number; started: boolean; timer?: number }>({
@@ -104,9 +112,22 @@ export function LiveApp() {
       advance();
     };
 
-    const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    w.onmessage = (e: MessageEvent<FromWorker>) => {
-      const m = e.data;
+    // Stop everything that could still paint "scanning" and drop the worker: after a crash its
+    // Pyodide may be unusable, so the next scan gets a new one.
+    const fail = (detail: string) => {
+      clearTimeout(scan.current.timer);
+      clearTimeout(watchdog.current);
+      worker.current?.terminate();
+      worker.current = null;
+      setStatus({ k: "failed", detail });
+    };
+    const watch = () => {
+      clearTimeout(watchdog.current);
+      watchdog.current = self.setTimeout(() => fail("the scanner stopped responding"), WATCHDOG);
+    };
+    const onMessage = (m: FromWorker) => {
+      if (m.type === "result") clearTimeout(watchdog.current);
+      else watch();
       if (m.type === "booting") {
         setStatus({ k: "booting", msg: m.msg, chip: pending.current.chip });
       } else if (m.type === "stage") {
@@ -117,23 +138,41 @@ export function LiveApp() {
         const d = scan.current.data;
         d.calls = m.calls; d.loaders = m.loaders; if (d.ops == null) d.ops = m.ops;
         scan.current.report = {
-          data: { vector: JSON.parse(m.vector), bench: bench.current, sarif: m.sarif },
+          data: { vector: parseVector(m.vector), bench: bench.current, sarif: m.sarif },
           name: m.name, sample: pending.current.sample, tab: pending.current.tab,
         };
         startTicker();
         if (scan.current.idx >= STAGES.length) toReportIfReady(); // ticker already caught up
-      } else if (m.type === "error") setStatus({ k: "error", message: m.message });
+      } else if (m.type === "error") fail(m.message);
     };
-    worker.current = w;
+    const start = () => {
+      const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+      w.onmessage = (e: MessageEvent<FromWorker>) => {
+        try {
+          onMessage(e.data);
+        } catch (err) {
+          fail(err instanceof Error ? err.message : String(err));
+        }
+      };
+      w.onerror = (e) => fail(e.message || "the scanner crashed");
+      w.onmessageerror = () => fail("the scanner sent an unreadable result");
+      return w;
+    };
+    send.current = (m) => {
+      worker.current ??= start();
+      watch(); // on every scan: a reused worker can go silent too
+      worker.current.postMessage(m, [m.bytes]);
+    };
     return () => {
-      if (scan.current.timer) clearTimeout(scan.current.timer);
-      w.terminate();
+      clearTimeout(scan.current.timer);
+      clearTimeout(watchdog.current);
+      worker.current?.terminate();
     };
   }, []);
 
   // Move focus to the verdict headline when the report lands (announces the result to AT).
   useEffect(() => {
-    if (status.k === "report") document.querySelector<HTMLElement>(".headline")?.focus();
+    if (status.k === "report" || status.k === "privacy") document.querySelector<HTMLElement>(".headline")?.focus();
   }, [status.k]);
 
   function run(name: string, bytes: ArrayBuffer, sample: boolean, tab: TabId, chip?: Chip) {
@@ -146,7 +185,7 @@ export function LiveApp() {
     scan.current = { data: {}, start: Date.now(), idx: 0, started: false };
     setStatus({ k: "scanning", chip, stageIdx: 0, counter: "Starting scan" });
     const msg: ToWorker = { type: "scan", name, bytes, wheelUrl: wheel.current };
-    worker.current?.postMessage(msg, [bytes]);
+    send.current(msg);
   }
 
   function reject(message: string) {
@@ -160,12 +199,18 @@ export function LiveApp() {
       return reject(`That file is ${fmtSize(file.size)}. This demo caps at 200 MB \u2014 scan large files with the loaderlens CLI.`);
     }
     const chip: Chip = { name: file.name, size: file.size, kind: kindOf(file.name, file.type) };
-    run(file.name, await file.arrayBuffer(), sample, tab, chip);
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await file.arrayBuffer();
+    } catch (err) {
+      return setStatus({ k: "failed", detail: `the browser could not read the file (${err})` });
+    }
+    run(file.name, bytes, sample, tab, chip);
   }
 
   async function onSample(s: Sample, tab: TabId = "verdict") {
-    const resp = await fetch("./" + s.file);
-    const buf = await resp.arrayBuffer();
+    const buf = await fetch("./" + s.file).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+    if (!buf) return reject("The sample could not be downloaded. Check your connection and try again.");
     const chip: Chip = { name: s.file.split("/").pop() ?? s.label, size: buf.byteLength, kind: "sample" };
     run(chip.name, buf, true, tab, chip); // show the real file name, not the menu label
   }
@@ -185,6 +230,10 @@ export function LiveApp() {
     );
   }
 
+  if (status.k === "privacy") {
+    return <Shell><Privacy onBack={reset} /></Shell>;
+  }
+
   const busy = status.k === "booting" || status.k === "scanning";
 
   return (
@@ -202,9 +251,9 @@ export function LiveApp() {
             </ol>
             <p class="hero-links">
               <button class="linkbtn" onClick={() => onSample(SAMPLES[1], "compare")}>
-                0 misses, 0 false positives, 0 errors on our 35-sample benchmark (vs 4 other scanners) →
+                0 misses, 0 false positives, 0 errors on our 35-sample benchmark (vs 4 other scanners) <Arrow />
               </button>
-              <a class="linkbtn" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
+              <a class="linkbtn" href={GITHUB_BASE} target="_blank" rel="noopener noreferrer">GitHub</a>
               <button class="linkbtn" onClick={() => onSample(SAMPLES[1], "how")}>How it works</button>
             </p>
           </div>
@@ -240,11 +289,24 @@ export function LiveApp() {
             </svg>
             <p class="dz-title">{dragging ? "Release to scan" : "Drop a model file here"}</p>
             <p class="dz-sub">or <span class="dz-link">choose a file</span> · up to 200 MB</p>
-            <input id="file-input" type="file" tabIndex={-1} class="visually-hidden"
-              onChange={(e) => void onFile((e.currentTarget as HTMLInputElement).files?.[0])} />
           </div>
         )}
 
+        <input id="file-input" type="file" hidden
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = ""; // so that choosing the same file again fires a change
+            void onFile(file);
+          }} />
+        {status.k === "failed" ? (
+          <div class="card failed" role="alert">
+            <p class="failed-title">Scan failed: treat this file as UNANALYZABLE. Do not load it.</p>
+            <div class="badgerow">
+              <span class="badge unan">UNANALYZABLE</span><span class="pill">exit code 2</span>
+            </div>
+            <p class="where">Reason: {status.detail.trim().split("\n").pop()?.slice(0, 400)}</p>
+          </div>
+        ) : null}
         {status.k === "error" ? <p class="dz-error" role="alert">{status.message}</p> : null}
 
         {!busy && (
@@ -256,7 +318,8 @@ export function LiveApp() {
           </div>
         )}
 
-        <p class="privacy">{PRIVACY}</p>
+        <p class="privacy">{PRIVACY}{" "}
+          {!busy && <button class="linkbtn" onClick={() => setStatus({ k: "privacy" })}>Privacy and security</button>}</p>
       </div>
     </Shell>
   );

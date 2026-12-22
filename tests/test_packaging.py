@@ -22,5 +22,6 @@ def test_the_wheel_contains_the_seed_table(tmp_path: Path) -> None:
     (wheel,) = tmp_path.glob("loaderlens-*.whl")
     names = zipfile.ZipFile(wheel).namelist()
     assert "loaderlens/data/sinks.toml" in names
+    assert "loaderlens/data/recommendations.toml" in names
     assert "loaderlens/data/report_template.html" in names
     assert "loaderlens/resolver.py" in names

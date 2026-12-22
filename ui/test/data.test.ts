@@ -14,7 +14,7 @@ function docWith(text: string | null): Document {
 }
 
 const VALID = JSON.stringify({
-  vector: { path: "x.pt", worst: "CLEAN", not_applicable: [], verdicts: [] },
+  vector: { path: "x.pt", worst: null, not_applicable: ["P1@3.1.2"], verdicts: [] },
   bench: null,
   sarif: null,
 });

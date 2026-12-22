@@ -19,18 +19,20 @@ export function Shell(
   }
   return (
     <div class="wrap">
-      <div class="topbar">
+      <header class="topbar">
         <span class="brand"><span class="lens">Loader</span>Lens</span>
         {path ? <span class="path">{basename(path)}</span> : null}
         {sample ? <span class="badge unan samplebadge">SAMPLE FILE</span> : null}
         <span class="spacer" />
         <button class="themebtn" onClick={() => applyTheme(NEXT[theme])}
           aria-label={`Colour theme: ${theme}. Activate to switch.`}>Theme: {theme}</button>
-      </div>
+      </header>
+      <main>
       {sample ? (
         <p class="samplebanner" role="note">Sample file: a real scan of a bundled harmless test file.</p>
       ) : null}
       {children}
+      </main>
     </div>
   );
 }

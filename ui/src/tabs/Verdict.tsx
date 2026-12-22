@@ -1,6 +1,7 @@
 import type { VerdictVector } from "../types";
-import { dangerousCallCount, exitCode, headline } from "../headline";
+import { dangerousCallCount, exitCode, headline, severityBadge } from "../headline";
 import { VerdictDiagram } from "../VerdictDiagram";
+import { FileCard } from "./FileCard";
 
 function NotApplicable({ keys }: { keys: string[] }) {
   return <p class="where" style="margin-top:16px">Not applicable here: {keys.join(", ")}</p>;
@@ -9,15 +10,19 @@ function NotApplicable({ keys }: { keys: string[] }) {
 export function Verdict({ vector }: { vector: VerdictVector }) {
   const h = headline(vector);
   const code = exitCode(vector);
-  const badgeCls = h.tone === "danger" ? "danger" : h.tone === "warn" ? "unan" : "safe";
+  const file = vector.file_info ? <FileCard info={vector.file_info} /> : null;
+  const recs = vector.recommendations ?? [];
 
   if (vector.verdicts.length === 0) {
     return (
-      <div class="card">
-        <h1 class="headline" tabIndex={-1}>{h.title}</h1>
-        <p class="empty">No loader profile applied to this file, so there is nothing to analyze
-          (exit code {code}).</p>
-        {vector.not_applicable.length > 0 && <NotApplicable keys={vector.not_applicable} />}
+      <div class="cards">
+        <div class="card">
+          <h1 class="headline" tabIndex={-1}>{h.title}</h1>
+          <p class="empty">No loader profile applied to this file, so there is nothing to analyze
+            (exit code {code}).</p>
+          {vector.not_applicable.length > 0 && <NotApplicable keys={vector.not_applicable} />}
+        </div>
+        {file}
       </div>
     );
   }
@@ -27,7 +32,7 @@ export function Verdict({ vector }: { vector: VerdictVector }) {
       <div class="card">
         <h1 class={`headline ${h.tone === "danger" ? "danger" : ""}`} tabIndex={-1}>{h.title}</h1>
         <div class="badgerow">
-          <span class={`badge ${badgeCls}`}>{vector.worst}</span>
+          <span class={`badge ${severityBadge(vector.worst)}`}>{vector.worst}</span>
           <span class="pill">exit code {code}</span>
         </div>
         <div class="statrow">
@@ -44,6 +49,19 @@ export function Verdict({ vector }: { vector: VerdictVector }) {
         <VerdictDiagram vector={vector} />
         {vector.not_applicable.length > 0 && <NotApplicable keys={vector.not_applicable} />}
       </div>
+      {recs.length > 0 && (
+        <div class="card recs">
+          <h2>What to do</h2>
+          <ul>
+            {recs.map((r) => (
+              <li key={r.id}>{r.advice}
+                {r.sources.map((s) => <div key={s} class="where cite">{s}</div>)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {file}
     </div>
   );
 }

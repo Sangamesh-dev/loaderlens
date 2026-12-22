@@ -1,6 +1,7 @@
 import type { ProfileVerdict, VerdictVector } from "./types";
 import { pillPrimary, withOpcodeNames } from "./pills";
 import { basename } from "./format";
+import { calleeOf, keyFinding } from "./headline";
 
 type Tone = "danger" | "unan" | "safe";
 function tone(p: ProfileVerdict): Tone {
@@ -9,12 +10,12 @@ function tone(p: ProfileVerdict): Tone {
   return "safe";
 }
 function callee(p: ProfileVerdict): string | undefined {
-  const f = p.findings[0];
-  return f ? `${f.module}.${f.name}` : undefined;
+  const f = keyFinding(p);
+  return f && calleeOf(f);
 }
 function detail(p: ProfileVerdict): string {
-  if (p.findings.length) {
-    const f = p.findings[0];
+  const f = keyFinding(p);
+  if (f) {
     const loc = f.member ? ` in ${f.member}` : "";
     return `via ${f.via} at byte ${f.pos}${loc}`;
   }

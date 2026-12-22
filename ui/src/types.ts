@@ -10,6 +10,24 @@ export type Outcome =
   | "BLOCKED_BY_LOADER"
   | "UNANALYZABLE";
 
+export type OpRow = { pos: number; name: string; arg: string; role: string } | { skipped: number };
+export type ChainStep =
+  | { expr: string; result: string | null; cls: string; source: string | null; pos: number }
+  | { skipped: number };
+
+export interface FileInfo {
+  name: string;
+  size: number;
+  sha256: string;
+  container: string;
+  streams: { member: string | null; protocol: number | null; opcodes: number; stop: string; error: string | null }[];
+  opcode_count: number;
+  callable_count: number;
+  unsupported_ops: string[];
+}
+
+export interface Recommendation { id: string; advice: string; sources: string[] }
+
 export interface Finding {
   module: string;
   name: string;
@@ -19,6 +37,9 @@ export interface Finding {
   member: string | null;
   pass_no: number;
   source: string | null;
+  why?: string;
+  ops_window?: OpRow[];
+  resolution_chain?: ChainStep[];
 }
 
 export interface ProfileVerdict {
@@ -31,13 +52,17 @@ export interface ProfileVerdict {
   severity: Severity;
   findings: Finding[];
   notes: string[];
+  end_pos?: number | null;
+  why?: string;
 }
 
 export interface VerdictVector {
   path: string;
   verdicts: ProfileVerdict[];
   not_applicable: string[];
-  worst: Severity;
+  worst: Severity | null;
+  file_info?: FileInfo | null;
+  recommendations?: Recommendation[];
 }
 
 export type CellStatus = "detected" | "clean" | "error" | "unanalyzable";

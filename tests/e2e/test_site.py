@@ -267,3 +267,182 @@ def test_dropped_filename_with_spaces(page, base_url, tmp_path):
     page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
     assert page.inner_text(".path") == "x y.pkl"
     assert "x y.pkl" in page.inner_text(".vd-fname")
+
+
+def _scan(page, path) -> None:
+    page.locator("#file-input").set_input_files(str(path))
+    page.get_by_text("CRITICAL").first.wait_for(timeout=SCAN_TIMEOUT)
+
+
+def test_browser_json_equals_cli_json(page, base_url, tmp_path):
+    # Parity of the whole document: file_info, recommendations, windows and chains included.
+    import json
+
+    from loaderlens.report import to_json
+    from loaderlens.scan import scan_path
+
+    canary = _canary(tmp_path, "json-parity.txt")
+    page.goto(base_url)
+    _scan(page, canary)
+    page.get_by_role("tab", name="Export").click()
+    with page.expect_download() as dl:
+        page.get_by_role("button", name="Download JSON").click()
+    got = json.loads(Path(dl.value.path()).read_text(encoding="utf-8"))
+    want = json.loads(to_json(scan_path(canary)))
+    assert got.pop("path").endswith("drop.pt") and want.pop("path").endswith("drop.pt")
+    assert got == want
+
+
+STORED = """async () => {
+  const opfs = [];
+  for await (const k of (await navigator.storage.getDirectory()).keys()) opfs.push(k);
+  return {
+    cookie: document.cookie,
+    local: Object.keys(localStorage),
+    session: Object.keys(sessionStorage),
+    indexedDB: (await indexedDB.databases()).map((d) => d.name),
+    caches: await caches.keys(),
+    opfs,
+    serviceWorkers: (await navigator.serviceWorker.getRegistrations()).length,
+  };
+}"""
+
+
+def test_nothing_is_stored_after_a_scan(page, base_url, tmp_path):
+    # The privacy page says exactly this. If Pyodide or micropip ever starts caching, this fails
+    # and the page must then name what is stored.
+    page.goto(base_url)
+    _scan(page, _canary(tmp_path, "storage.txt"))
+    assert page.evaluate(STORED) == {
+        "cookie": "", "local": [], "session": [], "indexedDB": [], "caches": [], "opfs": [],
+        "serviceWorkers": 0,
+    }  # fmt: skip
+    assert page.context.cookies() == []
+
+
+# Test-only hook: it lives here, not in the site. The next scan message gets a file name with a NUL
+# in it, so the real Python code in the worker raises (ValueError: embedded null character).
+FAIL_NEXT_SCAN = """() => {
+  const send = Worker.prototype.postMessage;
+  Worker.prototype.postMessage = function (m, t) {
+    Worker.prototype.postMessage = send;
+    return send.call(this, { ...m, name: "bad\\u0000name.pt" }, t);
+  };
+}"""
+
+
+def test_a_scan_exception_shows_the_failed_state_within_two_seconds(page, base_url, tmp_path):
+    canary = _canary(tmp_path, "forced.txt")
+    page.goto(base_url)
+    _scan(page, canary)  # boots Pyodide, so the timing below is the failure's own
+    page.get_by_role("button", name="Scan another file").click()
+    page.evaluate(FAIL_NEXT_SCAN)
+    page.locator("#file-input").set_input_files(str(canary))
+    alert = page.get_by_role("alert")
+    alert.wait_for(timeout=2_000)
+    text = alert.inner_text()
+    assert "Scan failed: treat this file as UNANALYZABLE. Do not load it." in text
+    assert "exit code 2" in text and "null" in text  # the Python error, not a boot problem
+    page.wait_for_timeout(1_500)
+    assert alert.is_visible() and page.locator(".progpanel").count() == 0  # nothing overwrote it
+    _scan(page, canary)  # and the next scan works
+
+
+def test_investigation_drawer(page, base_url):
+    page.goto(base_url)
+    page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    page.get_by_role("tab", name="Evidence").click()
+    opener = page.get_by_role("button", name="Investigate builtins.open").first
+    page.locator(".findings tbody tr").first.locator("td").last.click()  # anywhere on the row
+    drawer = page.get_by_role("dialog")
+    drawer.wait_for(timeout=2_000)
+    text = drawer.inner_text()
+    assert "STACK_GLOBAL" in text and "names the callable" in text and "invokes it" in text
+    assert "before any callable runs" in text  # T1's reason
+    for key in ["Tab"] * 6 + ["Shift+Tab"] * 6:
+        page.keyboard.press(key)
+        assert page.evaluate("() => !!document.activeElement.closest('dialog')"), key
+    page.keyboard.press("Escape")
+    drawer.wait_for(state="hidden", timeout=2_000)
+    assert opener.evaluate("(el) => el === document.activeElement")
+
+
+def test_drawer_motion_is_200ms_and_instant_when_reduced(page, base_url):
+    page.goto(base_url)
+    page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    page.get_by_role("tab", name="Evidence").click()
+    read = "(el) => getComputedStyle(el).transitionDuration"
+    assert page.locator(".drawer").evaluate(read).split(",")[0] == "0.2s"
+    page.emulate_media(reduced_motion="reduce")
+    assert float(page.locator(".drawer").evaluate(read).split(",")[0].rstrip("s")) < 0.001
+
+
+def test_drawer_renders_a_hostile_name_as_text(page, tmp_path):
+    from loaderlens.cli import main as cli_main
+
+    payload = "</script><img src=x onerror=document.title='pwned'>"
+    bad = tmp_path / "x.pkl"
+    bad.write_bytes(b"c" + payload.encode() + b"\nx\n)R.")
+    out = tmp_path / "x.html"
+    cli_main(["scan", str(bad), "--html", str(out)])
+    page.goto(out.as_uri())
+    page.get_by_role("tab", name="Evidence").click()
+    page.locator(".findings tbody .linkbtn").first.click()
+    drawer = page.get_by_role("dialog")
+    drawer.wait_for(timeout=2_000)
+    assert payload in page.locator(".ops").inner_text()
+    assert payload in page.locator(".chain").inner_text()
+    assert page.locator("img").count() == 0 and page.title() != "pwned"
+
+
+def test_privacy_page(page, base_url):
+    page.goto(base_url)
+    page.get_by_role("button", name="Privacy and security").click()
+    page.get_by_role("heading", name="Privacy and security").wait_for(timeout=2_000)
+    assert "never uploaded" in page.inner_text("body")
+    hrefs = page.eval_on_selector_all(".prose a", "(as) => as.map((a) => a.href)")
+    # the anchors exist in the documents they point at
+    arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    assert "## 7. Trust boundaries & the tool's own threat model" in arch
+    assert "## Limitations" in (ROOT / "bench" / "RESULTS.md").read_text(encoding="utf-8")
+    assert [h.rsplit("/", 1)[1] for h in hrefs] == [
+        "ARCHITECTURE.md#7-trust-boundaries--the-tools-own-threat-model",
+        "RESULTS.md#limitations",
+    ]
+
+
+CONTRAST = """(el) => {
+  const ctx = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+  const lum = (...layers) => {
+    for (const c of layers) { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); }
+    const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3)
+      .map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const bg = getComputedStyle(el.closest(".vd-pill")).backgroundColor;
+  const [a, b] = [lum(bg), lum(bg, getComputedStyle(el).color)].sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+}"""
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_danger_pill_text_contrast(page, base_url, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(base_url)
+    page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    assert page.locator(".t-danger .pill-primary").first.evaluate(CONTRAST) >= 4.5
+
+
+def test_drawer_opcode_labels_are_not_clipped_on_a_phone(page, base_url):
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(base_url)
+    page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    page.get_by_role("tab", name="Evidence").click()
+    page.locator(".findings tbody .linkbtn").first.click()
+    wrap = page.locator(".drawer .tablewrap")
+    wrap.wait_for(timeout=2_000)
+    assert wrap.evaluate("(el) => el.scrollWidth <= el.clientWidth")

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from loaderlens.containers import PickleStream, TorchZip
 from loaderlens.decoder import DecodeResult, StopReason
+from loaderlens.evidence import MAX_DETAILED, ops_window, resolution_chain
 from loaderlens.resolver import CallableClass, ResolvedCallable, classify_name, normalize, resolve
 from loaderlens.verdict import Effect, Finding, Outcome, ProfileVerdict, severity
 from loaderlens.vm import DYNAMIC, CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
@@ -60,6 +61,7 @@ class Branch:
     outcome: Outcome
     notes: tuple[str, ...]
     callables: tuple[ResolvedCallable, ...]  # the effects that run before the outcome
+    end_pos: int | None = None  # the op it raises or stops at, for the report
 
 
 def _pairs(rows: list[list[str]]) -> dict[tuple[str, str], tuple[str, str]]:
@@ -131,7 +133,12 @@ def _effect(callables: tuple[ResolvedCallable, ...]) -> Effect:
     return Effect.SAFE_ONLY if classes else Effect.NONE
 
 
-def _branch(callables: tuple[ResolvedCallable, ...], end: str, notes: tuple[str, ...]) -> Branch:
+def _branch(
+    callables: tuple[ResolvedCallable, ...],
+    end: str,
+    notes: tuple[str, ...],
+    end_pos: int | None = None,
+) -> Branch:
     effect = _effect(callables)
     if end == "unanalyzable":
         outcome = Outcome.UNANALYZABLE
@@ -140,7 +147,7 @@ def _branch(callables: tuple[ResolvedCallable, ...], end: str, notes: tuple[str,
         outcome = Outcome.BLOCKED_BY_LOADER if safe else Outcome.RAISES_AFTER_EFFECTS
     else:
         outcome = Outcome.COMPLETES
-    return Branch(effect, outcome, notes, callables)
+    return Branch(effect, outcome, notes, callables, end_pos)
 
 
 def _records(container: TorchZip | PickleStream) -> frozenset[str]:
@@ -189,8 +196,8 @@ def _weights_only(
     if run.unanalyzable:
         return _branch(tuple(callables), "unanalyzable", (run.unanalyzable,))
     if run.raised:
-        exc, message, _ = run.raised
-        return _branch(tuple(callables), "raise", (f"{exc}: {message}",))
+        exc, message, pos = run.raised
+        return _branch(tuple(callables), "raise", (f"{exc}: {message}",), pos)
     return _branch(tuple(callables), "complete", ())
 
 
@@ -224,20 +231,22 @@ def _end(
     res: VMResult,
     callables: list[ResolvedCallable],
     raised: tuple[int, str] | None = None,
-) -> tuple[tuple[ResolvedCallable, ...], str, tuple[str, ...], bool]:
-    """(callables before the end, "complete"|"raise"|"unanalyzable", notes, may be a retry type)"""
+) -> tuple[tuple[ResolvedCallable, ...], str, tuple[str, ...], bool, int | None]:
+    """(callables before the end, "complete"|"raise"|"unanalyzable", notes, may be a retry type,
+    offset of the op it ends at when it does not complete)"""
     if raised:  # torch's reader raised: the effect at that index ran, nothing after it
         i, note = raised
-        return tuple(callables[: i + 1]), "raise", (note,), False
+        return tuple(callables[: i + 1]), "raise", (note,), False, callables[i].effect.pos
     if profile.persistent_load == "none":
         for i, c in enumerate(callables):
             if c.module == "persistent_load":  # C _pickle: no persistent_load set
-                return tuple(callables[:i]), "raise", (_NO_PERSISTENT_LOAD,), False
+                return tuple(callables[:i]), "raise", (_NO_PERSISTENT_LOAD,), False, c.effect.pos
     if res.stop is None:
-        return tuple(callables), "complete", (), False
+        return tuple(callables), "complete", (), False, None
     if res.stop is StopReason.MALFORMED:  # the real unpickler raises; its type is not modelled
-        return tuple(callables), "raise", (f"{flavour} raises: {res.error}",), True
-    return tuple(callables), "unanalyzable", (f"{res.stop.name}: {res.error}",), False
+        return tuple(callables), "raise", (f"{flavour} raises: {res.error}",), True, res.stop_pos
+    note = f"{res.stop.name}: {res.error}"
+    return tuple(callables), "unanalyzable", (note,), False, res.stop_pos
 
 
 def _fix_imports(module: str, name: str) -> tuple[str, str]:
@@ -298,8 +307,8 @@ def _pickle(
     profile: LoaderProfile, results: list[DecodeResult], records: frozenset[str]
 ) -> list[Branch]:
     res1, c1, raised1 = _pass(profile, results, 0, records)
-    before1, end1, notes1, retryable = _end(profile, profile.passes[0], res1, c1, raised1)
-    out = [_branch(before1, end1, notes1)]
+    before1, end1, notes1, retryable, at1 = _end(profile, profile.passes[0], res1, c1, raised1)
+    out = [_branch(before1, end1, notes1, at1)]
     if len(profile.passes) < 2 or end1 == "unanalyzable":
         return out
     remap = profile.remap or {}
@@ -317,9 +326,9 @@ def _pickle(
         else f"stage-1 resolution undecidable: {', '.join(undecidable)}"
     )
     res2, c2, raised2 = _pass(profile, results, 1, records)
-    before2, end2, notes2, _ = _end(profile, profile.passes[1], res2, c2, raised2)
+    before2, end2, notes2, _, at2 = _end(profile, profile.passes[1], res2, c2, raised2)
     retried = before1 if end1 == "raise" else tuple(c1)  # an import may fail at any lookup
-    out.append(_branch(retried + before2, end2, (f"retry ({why})", *notes2)))
+    out.append(_branch(retried + before2, end2, (f"retry ({why})", *notes2), at2))
     return out
 
 
@@ -354,6 +363,10 @@ def evaluate(
         others = [f"other branch: {b.effect.value}/{b.outcome.value}" for b in bs if b is not worst]
         notes = (*notes, *others)
     member = container.stream.member if isinstance(container, TorchZip) else container.member
+    outside = [c for c in worst.callables if c.cls is not CallableClass.ALLOWLISTED]
+    # sinks first, so padding calls cannot push a sink's evidence past the cap
+    by_class = sorted(range(len(outside)), key=lambda i: outside[i].cls not in _HARMFUL)
+    detailed = set(by_class[:MAX_DETAILED])
     findings = tuple(
         Finding(
             c.module,
@@ -364,9 +377,10 @@ def evaluate(
             member,
             c.effect.pass_no,
             c.source,
+            ops_window(decode_results[c.effect.stream], c) if i in detailed else (),
+            resolution_chain(decode_results[c.effect.stream], c) if i in detailed else (),
         )
-        for c in worst.callables
-        if c.cls is not CallableClass.ALLOWLISTED
+        for i, c in enumerate(outside)
     )
     return ProfileVerdict(
         profile.key,
@@ -377,4 +391,5 @@ def evaluate(
         worst.outcome,
         notes,
         findings,
+        worst.end_pos,
     )
