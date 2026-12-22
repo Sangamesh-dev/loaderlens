@@ -56,6 +56,17 @@ def test_xss_module_name_is_only_escaped(tmp_path: Path) -> None:
     assert "\\u003c/script\\u003e\\u003cimg src=x onerror=alert(1)\\u003e" in html
 
 
+def test_xss_payload_in_the_window_and_the_chain_is_only_escaped(tmp_path: Path) -> None:
+    payload = "</script><img src=x onerror=alert(1)>"
+    v = scan_path(_raw_global_call(payload, "x", tmp_path / "x.pkl"))
+    (f, *_) = next(p for p in v.verdicts if p.findings).findings
+    assert payload in str(f.ops_window) and payload in str(f.resolution_chain)
+    block = _block(to_html(v, template=MINI))
+    assert "<" not in block and ">" not in block
+    doc = json.loads(block)["vector"]["verdicts"]
+    assert payload in next(p for p in doc if p["findings"])["findings"][0]["why"]
+
+
 def test_template_is_under_400kb() -> None:
     assert TEMPLATE.exists(), "run scripts/build_ui.py"
     assert TEMPLATE.stat().st_size < 400 * 1024, TEMPLATE.stat().st_size

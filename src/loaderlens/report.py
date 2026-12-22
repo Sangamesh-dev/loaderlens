@@ -5,6 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from loaderlens import __version__
+from loaderlens.recommend import recommendations, why, why_finding
 from loaderlens.verdict import Finding, Outcome, ProfileVerdict, Severity, VerdictVector
 
 SARIF_SCHEMA = (
@@ -68,15 +69,17 @@ def _vector(v: VerdictVector) -> dict[str, object]:
                 "effect": p.effect.value,
                 "outcome": p.outcome.value,
                 "severity": p.severity.name,
-                "findings": [asdict(f) for f in p.findings],
+                "findings": [asdict(f) | {"why": why_finding(f)} for f in p.findings],
                 "notes": list(p.notes),
                 "end_pos": p.end_pos,
+                "why": why(p),
             }
             for p in v.verdicts
         ],
         "not_applicable": list(v.not_applicable),
         "worst": worst.name if worst is not None else None,
         "file_info": asdict(v.file_info) if v.file_info else None,
+        "recommendations": recommendations(v),
     }
 
 

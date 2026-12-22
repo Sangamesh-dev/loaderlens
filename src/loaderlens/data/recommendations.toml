@@ -1,0 +1,51 @@
+# Verdict pattern -> advice. The report shows only what is written here (recommend.py), in this
+# order. Every entry cites the official documentation it rests on; `checked` is the day its URLs
+# were last fetched and the cited passage read.
+#
+# when:   each pattern must match at least one verdict of the vector
+# unless: no verdict may match any of these
+# A pattern matches a verdict when each key it names (effect, outcome, mode, cls) lists the
+# verdict's value; `cls` matches any of its findings. {} matches every verdict.
+
+[[recommendation]]
+id = "untrusted-code"
+advice = "Do not load this file unless you trust whoever made it: at least one loader reaches code in it that is not on an allowlist."
+when = [{ effect = ["SINK", "UNKNOWN_CALLABLE"] }]
+# "Never load data from an untrusted source."
+sources = ["https://docs.pytorch.org/docs/2.15/generated/torch.load.html#torch.load"]
+checked = "2026-12-22"
+
+[[recommendation]]
+id = "weights-only"
+advice = "Load with torch.load(..., weights_only=True), the default since torch 2.6 when pickle_module is not passed. In LoaderLens' model that loader refuses this file instead of running the call."
+when = [
+  { effect = ["SINK", "UNKNOWN_CALLABLE"], mode = ["weights_only=False", "default"] },
+  { outcome = ["BLOCKED_BY_LOADER"], mode = ["weights_only=True"] },
+]
+unless = [
+  { effect = ["SINK", "UNKNOWN_CALLABLE"], mode = ["weights_only=True"] },
+  { outcome = ["UNANALYZABLE"], mode = ["weights_only=True"] },
+]
+# "Starting in version 2.6, torch.load will use weights_only=True if the pickle_module argument is
+# not passed"; "narrows the surface of remote code execution attacks", with the limits it lists
+sources = [
+  "https://docs.pytorch.org/docs/2.15/notes/serialization.html#torch-load-with-weights-only-true",
+  "https://docs.pytorch.org/docs/2.15/notes/serialization.html#weights-only-security",
+]
+checked = "2026-12-22"
+
+[[recommendation]]
+id = "unanalyzable"
+advice = "Do not load this file; inspect it manually. LoaderLens could not fully analyse it, so nothing in this report shows that it is harmless."
+when = [{ outcome = ["UNANALYZABLE"] }]
+# "Never load data from an untrusted source."
+sources = ["https://docs.pytorch.org/docs/2.15/generated/torch.load.html#torch.load"]
+checked = "2026-12-22"
+
+[[recommendation]]
+id = "safetensors"
+advice = "Prefer the safetensors format for weights: unlike pickle, it is designed to store tensors safely."
+when = [{}]
+# "a new simple format for storing tensors safely (as opposed to pickle)"
+sources = ["https://huggingface.co/docs/safetensors/index"]
+checked = "2026-12-22"

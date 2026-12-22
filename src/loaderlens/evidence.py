@@ -24,16 +24,16 @@ def _short(value: object) -> str:
     if value is None:
         return ""
     if isinstance(value, tuple):  # GLOBAL, INST: (module, name)
-        return " ".join(v if v.isprintable() else repr(v) for v in map(_cut, map(str, value)))
+        return " ".join(v if v.isprintable() else repr(v) for v in map(cut, map(str, value)))
     if isinstance(value, str | bytes):
         head = repr(value[:_TEXT])
         return head if len(value) <= _TEXT else f"{head}... ({len(value)} chars)"
     if isinstance(value, int) and value.bit_length() > 256:  # str() refuses very long ints
         return f"int of {value.bit_length()} bits"
-    return _cut(repr(value))
+    return cut(repr(value))
 
 
-def _cut(text: str) -> str:
+def cut(text: str) -> str:
     return text if len(text) <= _TEXT else f"{text[:_TEXT]}... ({len(text)} chars)"
 
 
@@ -86,7 +86,7 @@ def _args(c: ResolvedCallable, number: dict[int, int]) -> str:
     out = []
     for a in c.effect.const_args:
         if isinstance(a, GlobalRef):
-            out.append(_cut(f"{a.module}.{a.name}"))
+            out.append(cut(f"{a.module}.{a.name}"))
         elif isinstance(a, CallResult):
             parent = next((p for p in c.parents if p.index == a.effect_id), None)
             step = number.get(id(parent))
@@ -117,11 +117,11 @@ def resolution_chain(result: DecodeResult, c: ResolvedCallable) -> tuple[Row, ..
         if r is c:
             named = _named(result, c)
             if named != (r.module, r.name) and not named[0].startswith("<"):
-                rows.append({"expr": _cut(".".join(named)), **row, "result": _cut(name)})
-            rows.append({"expr": _cut(name), **row})
+                rows.append({"expr": cut(".".join(named)), **row, "result": cut(name)})
+            rows.append({"expr": cut(name), **row})
         else:
-            folded = _cut(".".join(filter(None, r.result))) if r.result else None
-            rows.append({"expr": f"{_cut(name)}({_args(r, number)})", **row, "result": folded})
+            folded = cut(".".join(filter(None, r.result))) if r.result else None
+            rows.append({"expr": f"{cut(name)}({_args(r, number)})", **row, "result": folded})
     return tuple(rows)
 
 
