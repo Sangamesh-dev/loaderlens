@@ -302,7 +302,7 @@ def test_a_long_storage_key_used_by_many_ids_is_bounded(tmp_path: Path) -> None:
     start = time.perf_counter()
     v = scan_path(path)
     assert time.perf_counter() - start < 12  # 33 s before
-    assert t2(v).outcome is Outcome.UNANALYZABLE and t2(v).effect is Effect.SINK
+    assert t2(v).outcome is Outcome.COMPLETES and t2(v).effect is Effect.SINK
 
 
 @pytest.mark.perf
@@ -358,3 +358,37 @@ def test_a_long_string_operand_is_checked_quickly() -> None:
     start = time.perf_counter()
     assert run_streams([r], "c_pickle", Limits()).stop is None
     assert time.perf_counter() - start < 0.5
+
+
+# --- found by the second fresh reviewer (df9e374) -------------------------------------------------
+
+SYSTEM = b"cos\nsystem\n)R0"  # scanned, never loaded
+
+
+@pytest.mark.parametrize("number", [b"F" + b"x" * 2**20 + b"\n.", b"F" + b"9" * 2**20])
+def test_a_number_too_long_to_read_does_not_hide_the_sink_before_it(
+    tmp_path: Path, number: bytes
+) -> None:
+    v = scan(tmp_path, P + SYSTEM + number, budget=50_000)
+    for p in v.verdicts:
+        if p.mode in ("weights_only=False", "default"):
+            assert (p.effect, p.outcome) == (Effect.SINK, Outcome.UNANALYZABLE)
+    assert exit_code(v) == 1
+
+
+def test_one_long_id_used_many_times_is_read_once(tmp_path: Path) -> None:
+    key = u("k" * (4 * 2**20) + "\0")
+    data = P + SYSTEM * 300 + STORAGE + key + u("cpu") + b"K\x01tq\x000" + b"h\x00Q0" * 9000 + b"N."
+    for p in scan(tmp_path, data).verdicts:
+        if p.effect is Effect.SINK:
+            assert (p.outcome, len(p.findings)) == (Outcome.COMPLETES, 9300)
+    assert [p.row for p in scan(tmp_path, data).verdicts if p.effect is Effect.SINK] == ["T2", "T8"]
+
+
+def test_reading_long_ids_leaves_budget_to_report_every_finding(tmp_path: Path) -> None:
+    key = u("k" * (4 * 2**20) + "\0") + b"q\x010"
+    one = STORAGE + b"h\x01" + u("cpu") + b"K\x01tQ0"  # a new id tuple around the same key
+    for p in scan(tmp_path, P + SYSTEM * 300 + key + one * 3000 + b"N.").verdicts:
+        if p.mode in ("weights_only=False", "default"):
+            assert (p.effect, p.outcome) == (Effect.SINK, Outcome.UNANALYZABLE)
+            assert len(p.findings) == 3300

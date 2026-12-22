@@ -50,7 +50,9 @@ export interface ProfileVerdict {
   effect: Effect;
   outcome: Outcome;
   severity: Severity;
-  findings: Finding[];
+  findings: Finding[]; // what the report lists, sinks first when it is cut
+  finding_count?: number; // all of them
+  more?: string | null; // "N more findings not shown"
   notes: string[];
   end_pos?: number | null;
   why?: string;

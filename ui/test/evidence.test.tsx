@@ -33,6 +33,15 @@ describe("Evidence table", () => {
   });
 });
 
+describe("a report that lists only some findings", () => {
+  it("shows the true count and how many are left out", () => {
+    const v = vector({ verdicts: [BLOCKED, verdict({ finding_count: 205000, more: "204,999 more findings not shown" })] });
+    const { container } = render(<Evidence vector={v} />);
+    expect(container.textContent).toContain("1 of 205,000 findings");
+    expect(container.textContent).toContain("T2@2.15.0[weights_only=False]: 204,999 more findings not shown");
+  });
+});
+
 describe("investigation drawer", () => {
   function open(v = two, name = "os.system") {
     const r = render(<Evidence vector={v} />);

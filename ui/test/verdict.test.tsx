@@ -54,6 +54,8 @@ describe("dangerous-calls tile", () => {
     const two = verdict({ findings: [finding(), finding({ pos: 50 }), finding({ name: "popen" })] });
     expect(tile(vector({ verdicts: [two, verdict()] }))).toBe("2 dangerous calls \u00b7 runs under 2 loaders");
     expect(tile(vector({ worst: "LOW", verdicts: [BLOCKED] }))).toBe("0 dangerous calls");
+    const cut = verdict({ finding_count: 5000, more: "4,999 more findings not shown" }); // names the report left out are not counted
+    expect(tile(vector({ verdicts: [cut] }))).toBe("1+ dangerous calls \u00b7 runs under 1 loader");
   });
 });
 

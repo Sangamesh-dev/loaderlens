@@ -27,6 +27,32 @@ _RULES = {
 }
 
 
+MAX_LISTED = 1000  # findings a JSON/SARIF/HTML report lists for each profile
+_MAX_NAME_CHARS = 1_000_000  # and the JSON characters of their names: a file can make all long
+
+
+def _listed(p: ProfileVerdict) -> tuple[Finding, ...]:
+    """The findings a report lists: all of them, or sinks first up to the caps. Everything else in
+    a report (verdict, counts, advice) is made from the full tuple."""
+    if len(p.findings) <= MAX_LISTED and not any(
+        len(f.module) + len(f.name) + len(f.member or "") > 100 for f in p.findings
+    ):
+        return p.findings
+    chars = 0
+    listed: list[Finding] = []
+    for f in sorted(p.findings, key=lambda f: f.cls not in _SINKS):
+        chars += len(json.dumps([f.module, f.name, f.member]))
+        if listed and (len(listed) == MAX_LISTED or chars > _MAX_NAME_CHARS):
+            return tuple(listed)
+        listed.append(f)
+    return p.findings
+
+
+def _more(p: ProfileVerdict, listed: int) -> str | None:
+    n = len(p.findings) - listed
+    return f"{n:,} more finding{'s' if n != 1 else ''} not shown" if n else None
+
+
 def _where(f: Finding) -> str:
     return f"{f.member or '<file>'}@{f.pos}"
 
@@ -58,6 +84,7 @@ def to_text(v: VerdictVector) -> str:
 
 def _vector(v: VerdictVector) -> dict[str, object]:
     worst = v.worst()
+    listed = [_listed(p) for p in v.verdicts]
     return {
         "path": v.path,
         "verdicts": [
@@ -69,12 +96,14 @@ def _vector(v: VerdictVector) -> dict[str, object]:
                 "effect": p.effect.value,
                 "outcome": p.outcome.value,
                 "severity": p.severity.name,
-                "findings": [asdict(f) | {"why": why_finding(f)} for f in p.findings],
+                "findings": [asdict(f) | {"why": why_finding(f)} for f in fs],
+                "finding_count": len(p.findings),
+                "more": _more(p, len(fs)),
                 "notes": list(p.notes),
                 "end_pos": p.end_pos,
                 "why": why(p, v.path),
             }
-            for p in v.verdicts
+            for p, fs in zip(v.verdicts, listed, strict=True)
         ],
         "not_applicable": list(v.not_applicable),
         "worst": worst.name if worst is not None else None,
@@ -163,15 +192,26 @@ def _note_result(p: ProfileVerdict, where: dict[str, object]) -> dict[str, objec
 def to_sarif(v: VerdictVector) -> str:
     """One result per (profile, finding): ruleId is the callable class, level the profile's
     severity, and the location the zip member (a child artifact of the file) and byte offset.
-    An UNANALYZABLE profile with no finding gets one ruleId "unanalyzable" result on the file."""
+    An UNANALYZABLE profile with no finding gets one ruleId "unanalyzable" result on the file.
+    A profile with more findings than _listed gives says so in a tool notification."""
     path = Path(v.path).as_posix()
     artifacts: list[dict[str, object]] = [{"location": {"uri": path}}]
     if v.file_info:
         artifacts[0]["hashes"] = {"sha-256": v.file_info.sha256}
     members: dict[str, int] = {}
     results = []
+    cut: list[dict[str, object]] = []
     for p in v.verdicts:
-        for f in p.findings:
+        listed = _listed(p)
+        if more := _more(p, len(listed)):
+            count = {"profile": p.key, "finding_count": len(p.findings)}
+            note: dict[str, object] = {
+                "level": "note",
+                "message": {"text": f"{p.key}: {more}"},
+                "properties": count,
+            }
+            cut.append(note)
+        for f in listed:
             if f.member is None:
                 where: dict[str, object] = {"uri": path, "index": 0}
             else:
@@ -184,5 +224,8 @@ def to_sarif(v: VerdictVector) -> str:
             results.append(_note_result(p, {"uri": path, "index": 0}))
     rules = [{"id": r, "shortDescription": {"text": t}} for r, t in _RULES.items()]
     driver = {"name": "LoaderLens", "version": __version__, "rules": rules}
-    run = {"tool": {"driver": driver}, "artifacts": artifacts, "results": results}
+    run: dict[str, object] = {"tool": {"driver": driver}, "artifacts": artifacts}
+    if cut:
+        run["invocations"] = [{"executionSuccessful": True, "toolExecutionNotifications": cut}]
+    run["results"] = results
     return json.dumps({"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [run]}, indent=2)

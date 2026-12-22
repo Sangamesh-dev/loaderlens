@@ -37,10 +37,12 @@ class Budget:
         self.exceeded = False
 
     def spend(self, steps: int = 1) -> None:
-        self.left -= steps
-        if self.left < 0:
+        """Raises when it cannot pay, and then takes nothing: the work was not done, and what is
+        left must still report what was found."""
+        if steps > self.left:
             self.exceeded = True
             raise BudgetExceeded(self.message)
+        self.left -= steps
 
     def take(self, items: Sequence[T], cost: int) -> Sequence[T]:
         """The leading items this budget pays for, at `cost` steps each."""
