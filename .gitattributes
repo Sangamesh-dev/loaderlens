@@ -1,0 +1,2 @@
+# The SARIF schema is byte-pinned by sha256 in tests/test_report.py: never normalize its endings.
+tests/data/sarif-schema-2.1.0.json -text
