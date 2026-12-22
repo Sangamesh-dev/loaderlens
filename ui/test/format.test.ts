@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kn, pct, rate } from "../src/format";
+import { basename, kn, pct, rate } from "../src/format";
 
 describe("formatters show n with every rate", () => {
   it("pct rounds and handles null", () => {
@@ -14,5 +14,19 @@ describe("formatters show n with every rate", () => {
     expect(rate(0.79, 15, 19)).toBe("79% (15/19)");
     expect(rate(0, 0, 16)).toBe("0% (0/16)");
     expect(rate(null, 0, 0)).toBe("\u2014");
+  });
+});
+
+describe("basename strips any directory path (privacy)", () => {
+  it("drops posix and windows separators", () => {
+    expect(basename("/home/alice/secret/model.pt")).toBe("model.pt");
+    expect(basename("C:\\Users\\alice\\model.pt")).toBe("model.pt");
+    expect(basename("model.pt")).toBe("model.pt");
+  });
+  it("the rendered name contains no path separator", () => {
+    for (const p of ["/a/b/c.pt", "C:\\x\\y\\z.bin", "./rel/path/f.pkl"]) {
+      expect(basename(p).includes("/")).toBe(false);
+      expect(basename(p).includes("\\")).toBe(false);
+    }
   });
 });

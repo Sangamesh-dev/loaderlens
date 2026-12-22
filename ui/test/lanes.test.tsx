@@ -24,13 +24,14 @@ describe("lane rendering per verdict shape", () => {
 
   it("renders a danger lane for SINK with the finding location", () => {
     const { container, getByText } = render(<Verdict vector={vector} />);
-    expect(container.querySelectorAll(".lane.l-danger").length).toBe(1);
-    expect(getByText(/builtins\.open via REDUCE at byte 87/)).toBeTruthy();
+    expect(container.querySelectorAll(".vd-lane.l-danger").length).toBe(1);
+    expect(getByText(/Runs builtins\.open/)).toBeTruthy();
+    expect(getByText(/via REDUCE at byte 87/)).toBeTruthy();
   });
   it("renders a safe lane for BLOCKED and a purple lane for UNANALYZABLE", () => {
     const { container } = render(<Verdict vector={vector} />);
-    expect(container.querySelectorAll(".lane.l-safe").length).toBe(1);
-    expect(container.querySelectorAll(".lane.l-unan").length).toBe(1);
+    expect(container.querySelectorAll(".vd-lane.l-safe").length).toBe(1);
+    expect(container.querySelectorAll(".vd-lane.l-unan").length).toBe(1);
   });
   it("lists not-applicable profiles", () => {
     const { getByText } = render(<Verdict vector={vector} />);

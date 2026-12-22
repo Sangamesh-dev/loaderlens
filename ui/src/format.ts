@@ -11,3 +11,10 @@ export function kn(n: number, total: number): string {
 export function rate(x: number | null, n: number, total: number): string {
   return x == null ? "\u2014" : `${pct(x)} (${kn(n, total)})`;
 }
+
+// Render only the file name, never a directory path (privacy): the scanned path may expose
+// the user's machine layout. Handles both / and \\ separators.
+export function basename(p: string): string {
+  const parts = p.split(/[\\/]/);
+  return parts[parts.length - 1] || p;
+}

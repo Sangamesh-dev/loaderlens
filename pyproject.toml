@@ -46,7 +46,8 @@ files = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m 'not oracle'"
+addopts = "-m 'not oracle and not e2e'"
 markers = [
     "oracle: runs a real loader on bytes the test just built; deselected by default (pytest -m oracle)",
+    "e2e: Playwright test against the built site/dist; deselected by default (pytest -m e2e)",
 ]

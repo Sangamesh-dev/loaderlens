@@ -65,7 +65,8 @@ export function Evidence({ vector }: { vector: VerdictVector }) {
         </label>
         <span class="pill">{view.length} of {rows.length} findings</span>
       </div>
-      <table>
+      <div class="tablewrap">
+        <table>
         <thead>
           <tr>
             {th("key", "Profile")}{th("module", "Module")}{th("name", "Callee")}{th("cls", "Class")}
@@ -81,6 +82,7 @@ export function Evidence({ vector }: { vector: VerdictVector }) {
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

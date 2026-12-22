@@ -57,9 +57,17 @@ We may *use* these techniques internally. We just don't lead with them.
 
 ## How to run
 
+### How to run the gates
+
+**Rebuild the UI bundles BEFORE running any gate.** The report-HTML tests read the built
+`src/loaderlens/data/report_template.html` and the e2e tests serve `site/dist`, so a gate run on a
+stale build passes or fails against old UI. Order: `build_ui.py`, then `build_site.py`, then gates.
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python scripts\build_ui.py    # rebuild the static report bundle FIRST
+.venv\Scripts\python scripts\build_site.py  # rebuild the live demo site FIRST
 .venv\Scripts\python -m pytest -q            # oracle tests deselected
 .venv\Scripts\python -m pytest -q -m oracle  # stdlib pickle oracles; torch ones skip here
 .venv-oracle-215\Scripts\python -m pytest -q -m oracle  # real torch 2.15.0 (extra oracle-215, CPU)
