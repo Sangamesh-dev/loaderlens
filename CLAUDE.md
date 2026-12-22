@@ -10,7 +10,7 @@ Rule-based scanners (PickleScan, ModelScan, fickling) miss payloads because they
 2. **Loader-faithful exception and fallback handling**: what the real loader does when a stream is malformed, such as retrying with a second unpickler, falling through to another format, or swallowing the error.
 3. **Callable classification and sink reachability** instead of denylists.
 
-Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `verdict.py` → `report.py`, with `cli.py` on top. Built: `decoder.py` (+ `literals.py`, per-flavour INT/LONG/FLOAT), `containers.py` (torch zip), `vm.py`, `resolver.py` (+ the cited seed table `data/sinks.toml`), the verdict model in `verdict.py`, and (branch `feat/week3-profiles`) `profiles.py` + `weights_only.py` (+ the cited `data/profiles.toml`: T1, T2, T8 × 2, P1, with `evaluate()`). Stubs: `report.py`, `cli.py`.
+Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `verdict.py` → `report.py`, with `cli.py` on top. Built: `decoder.py` (+ `literals.py`, per-flavour INT/LONG/FLOAT), `containers.py` (torch zip), `vm.py`, `resolver.py` (+ the cited seed table `data/sinks.toml`), the verdict model in `verdict.py`, and `profiles.py` + `weights_only.py` (+ the cited `data/profiles.toml`: T1, T2, T8 × 2, P1, with `evaluate()`). Stubs: `report.py`, `cli.py`.
 
 ## Hard rules (MUST hold in every session)
 

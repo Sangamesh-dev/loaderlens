@@ -1,6 +1,6 @@
 # LoaderLens architecture
 
-As of the week-3 profiles branch (`feat/week3-profiles`, not merged: loader profiles T1, T2, T8 × 2 and P1 in `profiles.py`, `weights_only.py` and `data/profiles.toml`), on top of the week-2 resolver merge. **BUILT** means the code exists in `src/` and is tested. **PLANNED (week N)** means it is scheduled in [PLAN.md](PLAN.md); anything PLAN.md does not yet schedule says so. Loader behaviour is cited by row id from [LOADER_MATRIX.md](LOADER_MATRIX.md) (T1, P1, J1, …). Decisions are recorded in [adr/](adr/).
+As of the week-3 profiles merge (loader profiles T1, T2, T8 × 2 and P1 in `profiles.py`, `weights_only.py` and `data/profiles.toml`), on top of the week-2 resolver merge. **BUILT** means the code exists in `src/` and is tested. **PLANNED (week N)** means it is scheduled in [PLAN.md](PLAN.md); anything PLAN.md does not yet schedule says so. Loader behaviour is cited by row id from [LOADER_MATRIX.md](LOADER_MATRIX.md) (T1, P1, J1, …). Decisions are recorded in [adr/](adr/).
 
 Diagram legend (all diagrams are Mermaid and use the same palette): blue = user or CI, red = untrusted input or a failure outcome, green = BUILT, orange dashed = PLANNED, grey = external tool or environment.
 
