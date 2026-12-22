@@ -199,11 +199,11 @@ Rebuild both before you run the tests: some of them read the built files.
 
 | Command | Last run |
 |---|---|
-| `python -m pytest -q` | @PLAIN@ |
-| `python -m pytest -q -m oracle` with torch 2.15.0 | @O215@ |
-| `python -m pytest -q -m oracle` with torch 2.5.1 | @O251@ |
-| `python -m pytest -q -m e2e` (needs Playwright) | @E2E@ |
-| `npm test` in `ui/` | @UI@ |
+| `python -m pytest -q` | 712 passed, 1 skipped |
+| `python -m pytest -q -m oracle` with torch 2.15.0 | 585 passed, 1 skipped |
+| `python -m pytest -q -m oracle` with torch 2.5.1 | 585 passed, 1 skipped |
+| `python -m pytest -q -m e2e` (needs Playwright) | 24 passed |
+| `npm test` in `ui/` | 127 passed |
 
 Counts are from Windows with Python 3.12, 2026-12-22. The oracle runs need their own environments; [pyproject.toml](pyproject.toml) has the commands. Without torch, `-m oracle` runs the standard-library part and skips the rest.
 
