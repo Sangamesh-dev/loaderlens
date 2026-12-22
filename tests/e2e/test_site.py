@@ -117,7 +117,11 @@ def test_privacy_file_never_leaves_origin(page, base_url, tmp_path):
     allowed = {urllib.parse.urlparse(base_url).netloc, "cdn.jsdelivr.net"}
     saw_cdn = False
     for url, _method, post_data in requests:
-        host = urllib.parse.urlparse(url).netloc
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme in ("blob", "data"):
+            # In-browser only (verified Pyodide loader runs from a blob); never hits the network.
+            continue
+        host = parsed.netloc
         assert host in allowed, f"request left the origin: {url}"
         saw_cdn = saw_cdn or host == "cdn.jsdelivr.net"
         assert marker not in url, f"file marker leaked in a URL: {url}"

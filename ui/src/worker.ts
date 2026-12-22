@@ -26,15 +26,23 @@ async function sri(buf: ArrayBuffer): Promise<string> {
 }
 
 async function loadVerifiedPyodide(): Promise<Pyodide> {
-  // Fetch the exact pinned loader, verify its SRI, then import it. jsDelivr serves each version
-  // immutably, so the import resolves to the same bytes we just checked. A mismatch is fatal.
+  // Fetch the exact pinned loader, verify its SRI, then import the VERIFIED bytes via a blob: URL.
+  // Re-importing the remote URL would be a no-op integrity check (fetch-then-refetch TOCTOU), and
+  // this worker is not covered by the page's <meta> CSP, so the SRI is the only guard on what runs.
+  // indexURL is passed explicitly, so the loader fetches wasm/stdlib/packages from jsDelivr (whose
+  // hashes Pyodide then checks against pyodide-lock.json), not relative to this blob.
   const resp = await fetch(PYODIDE_MJS);
   if (!resp.ok) throw new Error(`Could not fetch Pyodide (${resp.status})`);
   const buf = await resp.arrayBuffer();
   const got = await sri(buf);
   if (got !== PYODIDE_SRI) throw new Error(`Pyodide integrity check failed (${got})`);
-  const mod = await import(/* @vite-ignore */ PYODIDE_MJS);
-  return mod.loadPyodide({ indexURL: PYODIDE_BASE });
+  const blobUrl = URL.createObjectURL(new Blob([buf], { type: "text/javascript" }));
+  try {
+    const mod = await import(/* @vite-ignore */ blobUrl);
+    return mod.loadPyodide({ indexURL: PYODIDE_BASE });
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
 }
 
 async function boot(wheelUrl: string): Promise<void> {
