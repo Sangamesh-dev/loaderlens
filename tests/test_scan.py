@@ -65,12 +65,33 @@ def test_refused_container_is_unanalyzable_for_torch(tmp_path: Path) -> None:
     assert any("ContainerError" in n for p in v.verdicts if p.key == T1 for n in p.notes)
 
 
-def test_raw_pickle_torch_paths_not_applicable(tmp_path: Path) -> None:
+def test_raw_pickle_is_unanalyzable_for_the_torch_legacy_path(tmp_path: Path) -> None:
+    # real torch.load reads a non-zip pickle via its legacy path (T3/T4/T5), not modelled yet:
+    # honest UNANALYZABLE, never a silent not_applicable that reads as clean. P1 still models it.
     path = tmp_path / "x.pkl"
     path.write_bytes(canary_reduce(MARKER, via="GLOBAL"))
     v = scan_path(path)
-    assert pairs(v) == {P1: (SINK, DONE)}
-    assert set(v.not_applicable) == set(TORCH)
+    assert pairs(v)[P1] == (SINK, DONE)
+    for key in TORCH:
+        assert pairs(v)[key] == (NONE, UNAN), key
+    assert v.not_applicable == ()
+    assert any("legacy" in n for p in v.verdicts if p.key == T1 for n in p.notes)
+
+
+def test_torch_tar_is_unanalyzable_not_clean(tmp_path: Path) -> None:
+    import io
+    import tarfile
+
+    path = tmp_path / "legacy.pt"  # a tar torch.load reads via its legacy path (row T4)
+    with tarfile.open(path, "w") as t:
+        data = canary_reduce(MARKER, via="GLOBAL")
+        info = tarfile.TarInfo("pickle")
+        info.size = len(data)
+        t.addfile(info, io.BytesIO(data))
+    v = scan_path(path)
+    for key in TORCH:
+        assert pairs(v)[key] == (NONE, UNAN), key
+    assert v.worst() is Severity.MEDIUM  # never CLEAN / exit 3 on a file torch executes
 
 
 def test_no_profile_applies_to_a_file_with_no_pickle_opcode(tmp_path: Path) -> None:
@@ -84,8 +105,8 @@ def test_raw_file_over_the_cap_is_unanalyzable(tmp_path: Path) -> None:
     path = tmp_path / "x.pkl"
     path.write_bytes(canary_reduce(MARKER, via="GLOBAL"))
     v = scan_path(path, max_raw_bytes=8)
-    assert pairs(v) == {P1: (NONE, UNAN)}
-    assert "cap" in v.verdicts[0].notes[0]
+    assert all(p.outcome is UNAN for p in v.verdicts) and v.not_applicable == ()
+    assert any("cap" in n for p in v.verdicts if p.key == P1 for n in p.notes)
 
 
 @pytest.mark.parametrize("suffix", [".gz", ".PKL.XZ", ".zip", ".tar.bz2", ".zst"])

@@ -345,7 +345,10 @@ def evaluate(
     profile: LoaderProfile, container: TorchZip | PickleStream, decode_results: list[DecodeResult]
 ) -> ProfileVerdict:
     bs = branches(profile, container, decode_results)
-    worst = max(bs, key=lambda b: severity(b.effect, b.outcome))  # the first, on a tie
+    # worst severity, then the branch that reached more callables: when two branches tie (e.g. P1's
+    # C pass raises after a sink while the Python retry runs more and completes), the fuller branch
+    # is what really ran, so its outcome and its findings are the ones to report.
+    worst = max(bs, key=lambda b: (severity(b.effect, b.outcome), len(b.callables)))
     notes = worst.notes
     if len(bs) > 1:
         others = [f"other branch: {b.effect.value}/{b.outcome.value}" for b in bs if b is not worst]

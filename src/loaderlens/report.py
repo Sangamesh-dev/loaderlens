@@ -5,7 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from loaderlens import __version__
-from loaderlens.verdict import Finding, ProfileVerdict, Severity, VerdictVector
+from loaderlens.verdict import Finding, Outcome, ProfileVerdict, Severity, VerdictVector
 
 SARIF_SCHEMA = (
     "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
@@ -22,6 +22,7 @@ _RULES = {
     "direct_sink": "A callable that executes code or touches the OS/IO directly",
     "known_gadget": "A library function documented to reach a sink",
     "unknown": "A callable outside the loader's allowlist and the seed table",
+    "unanalyzable": "A loader path LoaderLens could not fully analyze",
 }
 
 
@@ -108,9 +109,29 @@ def _result(p: ProfileVerdict, f: Finding, where: dict[str, object]) -> dict[str
     }
 
 
+def _note_result(p: ProfileVerdict, where: dict[str, object]) -> dict[str, object]:
+    """An UNANALYZABLE profile with no finding still gets an alert, or code-scanning reads the
+    file as clean wherever the CLI exits 2 (a refused container, a raw-file cap, a legacy path)."""
+    text = f"{p.key}: {p.notes[0] if p.notes else p.outcome.value}"
+    return {
+        "ruleId": "unanalyzable",
+        "ruleIndex": list(_RULES).index("unanalyzable"),
+        "level": _LEVEL[p.severity],
+        "message": {"text": text},
+        "locations": [{"physicalLocation": {"artifactLocation": where}}],
+        "properties": {
+            "profile": p.key,
+            "effect": p.effect.value,
+            "outcome": p.outcome.value,
+            "severity": p.severity.name,
+        },
+    }
+
+
 def to_sarif(v: VerdictVector) -> str:
     """One result per (profile, finding): ruleId is the callable class, level the profile's
-    severity, and the location the zip member (a child artifact of the file) and byte offset."""
+    severity, and the location the zip member (a child artifact of the file) and byte offset.
+    An UNANALYZABLE profile with no finding gets one ruleId "unanalyzable" result on the file."""
     path = Path(v.path).as_posix()
     artifacts: list[dict[str, object]] = [{"location": {"uri": path}}]
     members: dict[str, int] = {}
@@ -125,6 +146,8 @@ def to_sarif(v: VerdictVector) -> str:
                     artifacts.append({"location": {"uri": f.member}, "parentIndex": 0})
                 where = {"uri": f.member, "index": members[f.member]}
             results.append(_result(p, f, where))
+        if not p.findings and p.outcome is Outcome.UNANALYZABLE:
+            results.append(_note_result(p, {"uri": path, "index": 0}))
     rules = [{"id": r, "shortDescription": {"text": t}} for r, t in _RULES.items()]
     driver = {"name": "LoaderLens", "version": __version__, "rules": rules}
     run = {"tool": {"driver": driver}, "artifacts": artifacts, "results": results}

@@ -48,7 +48,14 @@ def main(argv: list[str] | None = None) -> int:
     except OSError as e:
         print(f"loaderlens: cannot read {args.file}: {e.strerror or e}", file=sys.stderr)
         return 2
-    print(to_json(v) if args.json else to_text(v))
-    if args.sarif:
-        args.sarif.write_text(to_sarif(v), encoding="utf-8")
+    try:
+        if args.sarif:  # the machine output CI uploads: write it before printing text can fail
+            args.sarif.write_text(to_sarif(v), encoding="utf-8")
+        out = to_json(v) if args.json else to_text(v)
+        if hasattr(sys.stdout, "reconfigure"):  # a member name may hold any character
+            sys.stdout.reconfigure(errors="backslashreplace")
+        print(out)
+    except Exception as e:  # noqa: BLE001 -- a render/write crash must read as error (2), not a sink
+        print(f"loaderlens: reporting failed: {e}", file=sys.stderr)
+        return 2
     return exit_code(v)

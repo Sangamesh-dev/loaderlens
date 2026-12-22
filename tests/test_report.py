@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from canaries import canary_reduce, torch_zip
+from canaries import canary_reduce, torch_zip, write_torch_case
 from test_profiles import MARKER, T1, T2
 
 from loaderlens.report import to_json, to_sarif, to_text
@@ -64,6 +64,18 @@ def test_sarif_one_result_per_profile_and_finding(canary: Path) -> None:
         loc = r["locations"][0]["physicalLocation"]
         assert loc["artifactLocation"]["uri"] == f.member and loc["region"]["byteOffset"] == f.pos
         assert doc["runs"][0]["artifacts"][loc["artifactLocation"]["index"]]["parentIndex"] == 0
+
+
+def test_sarif_reports_unanalyzable_profiles_that_have_no_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A profile the CLI exits 2 on must still produce a SARIF alert, or code-scanning shows clean.
+    monkeypatch.chdir(tmp_path)
+    v = scan_path(write_torch_case(tmp_path / "x.pt", "refused_layout"))
+    results = json.loads(to_sarif(v))["runs"][0]["results"]
+    un = [r for r in results if r["ruleId"] == "unanalyzable"]
+    assert un and all(r["level"] == "warning" for r in un)
+    assert any("ContainerError" in r["message"]["text"] for r in un)
 
 
 def test_sarif_validates_against_the_official_schema(canary: Path) -> None:

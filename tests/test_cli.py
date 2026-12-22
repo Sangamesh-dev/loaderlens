@@ -79,6 +79,24 @@ def test_profiles_option_limits_the_vector(
     assert e.value.code == 2
 
 
+def test_sarif_is_written_before_text_and_a_render_crash_is_exit_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # SARIF (the machine output CI uploads) must land even if printing the text then fails,
+    # and an unexpected crash must read as error (2), never as a found sink (1).
+    import loaderlens.cli as cli_mod
+
+    path = torch_zip(tmp_path, canary_reduce(MARKER, via="GLOBAL"))
+    sarif = tmp_path / "out.sarif"
+
+    def boom(_v: object) -> str:
+        raise ValueError("text render blew up")
+
+    monkeypatch.setattr(cli_mod, "to_text", boom)
+    assert main(["scan", str(path), "--sarif", str(sarif)]) == 2
+    assert json.loads(sarif.read_text(encoding="utf-8"))["version"] == "2.1.0"
+
+
 def test_every_benign_model_exits_0(tmp_path: Path) -> None:
     torch = pytest.importorskip("torch")  # the torch venvs: torch.save only, nothing is loaded
     from test_benign_models import benign_objects

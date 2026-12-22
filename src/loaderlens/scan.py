@@ -1,6 +1,7 @@
 """Scan one file: container inventory -> each profile's own container test -> decode and VM (cached
 per stream bytes) -> resolver -> evaluate() -> VerdictVector. Nothing in the file is executed."""
 
+import tarfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -55,12 +56,23 @@ def scan_path(
             decoded[data] = decode(data)
         return [decoded[data]]
 
+    # A non-zip file torch.load still reads via its legacy path (T3/T4/T5), which these torch-zip
+    # profiles don't model yet: a pickle (any complete op) or a tar is UNANALYZABLE, not a silent
+    # not_applicable that reads as clean. A file torch.load would just reject stays not_applicable.
+    legacy_loadable = isinstance(zip_, NotTorchZip) and (
+        bool(results(raw)[0].ops) or tarfile.is_tarfile(path)
+    )
+    legacy_note = "legacy torch path (T3/T4/T5) not modelled; torch.load still reads this file"
+
     verdicts: list[ProfileVerdict] = []
     not_applicable: list[str] = []
     for p in profiles:
         if p.container == "torch_zip":
             if isinstance(zip_, NotTorchZip):
-                not_applicable.append(p.key)
+                if legacy_loadable:
+                    verdicts.append(_verdict(p, Effect.NONE, Outcome.UNANALYZABLE, legacy_note))
+                else:
+                    not_applicable.append(p.key)
             elif isinstance(zip_, ContainerError):
                 note = f"ContainerError: {zip_}"
                 verdicts.append(_verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note))
