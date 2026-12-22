@@ -9,7 +9,7 @@ import functools
 import re
 import tomllib
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
@@ -50,6 +50,11 @@ class ResolvedCallable:
     name: str
     cls: CallableClass
     source: str | None  # the seed entry's citation; None for UNKNOWN
+    # how it was resolved, for the report only (evidence.py): the calls whose results this one
+    # uses, what this call folds to, and its index in the run's effects
+    parents: tuple["ResolvedCallable", ...] = field(default=(), compare=False, repr=False)
+    result: tuple[str, str] | None = field(default=None, compare=False)
+    index: int = field(default=-1, compare=False)
 
 
 def normalize(module: str, name: str) -> tuple[str, str]:
@@ -143,12 +148,14 @@ def resolve(effects: Sequence[CallEffect]) -> tuple[ResolvedCallable, ...]:
     classified as the callee the chain reaches; anything unfoldable stays UNKNOWN."""
     done: list[_Folded | None] = []
     made: list[tuple[str, str] | None] = []  # the allowlisted class an effect instantiated
-    out = []
+    out: list[ResolvedCallable] = []
     for e in effects:
         module, name = e.module, e.name
+        parents = []
         m = _RESULT.fullmatch(module)
         if m and int(m[1]) < len(done):
             k = int(m[1])
+            parents.append(out[k])
             target = done[k]
             if target and target[1]:  # calling a module is no call; it stays unknown
                 module, name = target
@@ -156,8 +163,12 @@ def resolve(effects: Sequence[CallEffect]) -> tuple[ResolvedCallable, ...]:
                 module, name = made_k
         module, name = normalize(module, name)
         cls, source = classify_name(module, name)
-        out.append(ResolvedCallable(e, module, name, cls, source))
-        done.append(_returns(module, name, e.const_args, done))
+        result = _returns(module, name, e.const_args, done)
+        obj = e.const_args[0] if result and e.const_args else None
+        if isinstance(obj, CallResult) and obj.effect_id < len(out):
+            parents.append(out[obj.effect_id])
+        out.append(ResolvedCallable(e, module, name, cls, source, tuple(parents), result, len(out)))
+        done.append(result)
         calls = e.via in ("REDUCE", "INST", "OBJ") and f"{module}.{name}" in _classes()
         made.append((module, name) if calls else None)
     return tuple(out)

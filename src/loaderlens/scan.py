@@ -1,6 +1,7 @@
 """Scan one file: container inventory -> each profile's own container test -> decode and VM (cached
 per stream bytes) -> resolver -> evaluate() -> VerdictVector. Nothing in the file is executed."""
 
+import hashlib
 import tarfile
 from collections.abc import Sequence
 from dataclasses import replace
@@ -14,9 +15,16 @@ from loaderlens.containers import (
     TorchZip,
     open_torch_zip,
 )
-from loaderlens.decoder import DecodeResult, decode
+from loaderlens.decoder import DecodeResult, StopReason, decode
 from loaderlens.profiles import LoaderProfile, evaluate, load_profiles
-from loaderlens.verdict import Effect, Outcome, ProfileVerdict, VerdictVector
+from loaderlens.verdict import (
+    Effect,
+    FileInfo,
+    Outcome,
+    ProfileVerdict,
+    StreamInfo,
+    VerdictVector,
+)
 
 MAX_RAW_BYTES = MAX_MEMBER_BYTES  # ARCHITECTURE threat table: the raw-file input-size cap
 
@@ -30,6 +38,59 @@ def select(keys: Sequence[str] | None) -> list[LoaderProfile]:
     if unknown:
         raise ValueError(f"unknown profile: {', '.join(unknown)}")
     return [p for p in profiles if p.key in keys or p.row in keys]
+
+
+_LOOKUPS = {"GLOBAL", "STACK_GLOBAL", "INST", "EXT1", "EXT2", "EXT4"}
+_UNSUPPORTED = (
+    StopReason.INVALID_OPCODE,
+    StopReason.BUFFER_OPCODE,
+    StopReason.UNSUPPORTED_PROTOCOL,
+)
+
+
+def _file_info(
+    path: Path,
+    zip_: TorchZip | ContainerError | NotTorchZip,
+    decoded: dict[bytes, DecodeResult],
+    verdicts: Sequence[ProfileVerdict],
+) -> FileInfo:
+    """Read from the finished scan, except the hash: that streams the whole file again, so the
+    raw-read cap does not limit it."""
+    with path.open("rb") as f:
+        digest = hashlib.file_digest(f, "sha256").hexdigest()
+        size = f.tell()
+    streams = []
+    unsupported = []
+    lookups = 0
+    for data, r in decoded.items():
+        member = (
+            zip_.stream.member if isinstance(zip_, TorchZip) and data is zip_.stream.data else None
+        )
+        if not r.ops and member is None:
+            continue  # tried as a raw pickle, and it is not one
+        protocol = max((op.arg for op in r.ops if op.name == "PROTO"), default=None)  # type: ignore[type-var]
+        streams.append(StreamInfo(member, protocol, len(r.ops), r.stop_reason.value, r.error))  # type: ignore[arg-type]
+        lookups += sum(op.name in _LOOKUPS for op in r.ops)
+        if r.stop_reason in _UNSUPPORTED:
+            unsupported.append(str(r.error))
+    prefix = f"{StopReason.UNMODELLED_OPCODE.name}: "
+    notes = [n.removeprefix(prefix) for v in verdicts for n in v.notes if n.startswith(prefix)]
+    if isinstance(zip_, TorchZip):
+        container = "torch zip"
+    elif isinstance(zip_, ContainerError):
+        container = "zip (refused)"
+    else:
+        container = "raw pickle" if streams else "not recognised"
+    return FileInfo(
+        path.name,
+        size,
+        digest,
+        container,
+        tuple(streams),
+        sum(s.opcodes for s in streams),
+        lookups,
+        tuple(dict.fromkeys(unsupported + notes)),
+    )
 
 
 def _verdict(p: LoaderProfile, effect: Effect, outcome: Outcome, note: str) -> ProfileVerdict:
@@ -58,16 +119,28 @@ def scan_path(
     """Raises OSError when the file cannot be read. With ablation, the single generic baseline
     profile is used instead of the per-loader matrix (PLAN Task 9)."""
     profiles = [_ablation_base()] if ablation else select(keys)
-    size = path.stat().st_size
-    with path.open("rb") as f:
-        raw = f.read(max_raw_bytes + 1)  # never more than the cap into memory
-    over_cap = size > max_raw_bytes
     zip_: TorchZip | ContainerError | NotTorchZip
     try:
         zip_ = open_torch_zip(path)
     except (ContainerError, NotTorchZip) as e:
         zip_ = e
     decoded: dict[bytes, DecodeResult] = {}
+    v = _scan(path, profiles, zip_, decoded, max_raw_bytes, ablation)
+    return replace(v, file_info=_file_info(path, zip_, decoded, v.verdicts))
+
+
+def _scan(
+    path: Path,
+    profiles: list[LoaderProfile],
+    zip_: TorchZip | ContainerError | NotTorchZip,
+    decoded: dict[bytes, DecodeResult],
+    max_raw_bytes: int,
+    ablation: bool,
+) -> VerdictVector:
+    size = path.stat().st_size
+    with path.open("rb") as f:
+        raw = f.read(max_raw_bytes + 1)  # never more than the cap into memory
+    over_cap = size > max_raw_bytes
 
     def results(data: bytes) -> list[DecodeResult]:
         if data not in decoded:

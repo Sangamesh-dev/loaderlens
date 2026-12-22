@@ -17,7 +17,6 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "bench")]
 
 from corpus import generate  # noqa: E402  (path set above)
-
 from loaderlens.cli import exit_code  # noqa: E402
 from loaderlens.report import to_json  # noqa: E402
 from loaderlens.scan import scan_path  # noqa: E402

@@ -65,9 +65,7 @@ def main(argv: list[str] | None = None) -> int:
             args.sarif.write_text(to_sarif(v), encoding="utf-8")
         if args.html:  # a self-contained offline report; attacker strings are escaped by to_html
             bench = (
-                json.loads(args.bench_json.read_text(encoding="utf-8"))
-                if args.bench_json
-                else None
+                json.loads(args.bench_json.read_text(encoding="utf-8")) if args.bench_json else None
             )
             sarif_text = to_sarif(v) if args.sarif else None
             args.html.write_text(to_html(v, bench=bench, sarif=sarif_text), encoding="utf-8")

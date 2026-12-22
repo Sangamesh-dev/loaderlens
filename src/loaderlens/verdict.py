@@ -1,6 +1,6 @@
 """Two-axis verdicts per loader profile, and the per-loader verdict vector (ADR 0001, amended)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
 
 
@@ -55,6 +55,9 @@ class Finding:
     member: str | None  # the zip record the stream is; None for the raw file
     pass_no: int  # 2 for P1's retry
     source: str | None  # the seed table's citation; None for unknown
+    # descriptive only (evidence.py), so not part of what makes two findings equal
+    ops_window: tuple[dict[str, object], ...] = field(default=(), compare=False)
+    resolution_chain: tuple[dict[str, object], ...] = field(default=(), compare=False)
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,7 @@ class ProfileVerdict:
     outcome: Outcome
     notes: tuple[str, ...] = ()
     findings: tuple[Finding, ...] = ()  # in the order the loader reaches them
+    end_pos: int | None = field(default=None, compare=False)  # where it stops short, if known
 
     @property
     def severity(self) -> Severity:
@@ -74,10 +78,36 @@ class ProfileVerdict:
 
 
 @dataclass(frozen=True)
+class StreamInfo:
+    """One pickle stream the scan decoded."""
+
+    member: str | None  # the zip record; None for the raw file
+    protocol: int | None  # the PROTO argument; None: no PROTO opcode, so protocol 0 or 1
+    opcodes: int
+    stop: str  # decoder.StopReason: STOP, or why decoding ended early
+    error: str | None
+
+
+@dataclass(frozen=True)
+class FileInfo:
+    """Facts about the scanned file. No verdict depends on them."""
+
+    name: str
+    size: int
+    sha256: str  # of the whole file, whatever the read caps are
+    container: str  # "torch zip" | "zip (refused)" | "raw pickle" | "not recognised"
+    streams: tuple[StreamInfo, ...]
+    opcode_count: int
+    callable_count: int  # opcodes that look a callable up: GLOBAL, STACK_GLOBAL, INST, EXT*
+    unsupported_ops: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class VerdictVector:
     path: str
     verdicts: tuple[ProfileVerdict, ...]
     not_applicable: tuple[str, ...]  # profile keys whose container test did not match
+    file_info: FileInfo | None = field(default=None, compare=False)
 
     def worst(self) -> Severity | None:
         """Secondary summary. None when no profile applied: nothing analysed is not clean."""

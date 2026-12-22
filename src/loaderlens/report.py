@@ -70,11 +70,13 @@ def _vector(v: VerdictVector) -> dict[str, object]:
                 "severity": p.severity.name,
                 "findings": [asdict(f) for f in p.findings],
                 "notes": list(p.notes),
+                "end_pos": p.end_pos,
             }
             for p in v.verdicts
         ],
         "not_applicable": list(v.not_applicable),
         "worst": worst.name if worst is not None else None,
+        "file_info": asdict(v.file_info) if v.file_info else None,
     }
 
 
@@ -161,6 +163,8 @@ def to_sarif(v: VerdictVector) -> str:
     An UNANALYZABLE profile with no finding gets one ruleId "unanalyzable" result on the file."""
     path = Path(v.path).as_posix()
     artifacts: list[dict[str, object]] = [{"location": {"uri": path}}]
+    if v.file_info:
+        artifacts[0]["hashes"] = {"sha-256": v.file_info.sha256}
     members: dict[str, int] = {}
     results = []
     for p in v.verdicts:
