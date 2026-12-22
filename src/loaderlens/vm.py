@@ -34,6 +34,7 @@ Via = Literal[
     "HASH",  # __hash__ of a dict key or set item
     "EQ",  # __eq__ when such a key collides with an earlier one
     "PROTOCOL",  # __iter__/__len__/keys/__bool__/items: py unpacking *args/**kwargs, BUILD state
+    "GLOBAL",  # find_class alone: an import and a getattr, nothing called (profiles, not the VM)
 ]
 DYNAMIC = "<dynamic>"
 

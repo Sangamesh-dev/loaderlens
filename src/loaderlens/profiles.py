@@ -8,6 +8,7 @@ second, pure-Python pass when pass 1 may raise one of its retry types; when that
 decided statically, both branches are returned and evaluate() reports the worse.
 """
 
+import _compat_pickle
 import functools
 import tomllib
 from dataclasses import dataclass, replace
@@ -15,9 +16,9 @@ from pathlib import Path
 
 from loaderlens.containers import PickleStream, TorchZip
 from loaderlens.decoder import DecodeResult, StopReason
-from loaderlens.resolver import CallableClass, ResolvedCallable, classify_name, resolve
+from loaderlens.resolver import CallableClass, ResolvedCallable, classify_name, normalize, resolve
 from loaderlens.verdict import Effect, Outcome, ProfileVerdict, severity
-from loaderlens.vm import CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
+from loaderlens.vm import DYNAMIC, CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
 from loaderlens.weights_only import Item, StorageReader, WeightsOnly, storage_id
 from loaderlens.weights_only import run as run_weights_only
 
@@ -192,13 +193,19 @@ def _weights_only(
 
 
 def _classified(
-    profile: LoaderProfile, effects: tuple[CallEffect, ...], records: frozenset[str]
+    profile: LoaderProfile,
+    effects: tuple[CallEffect, ...],
+    records: frozenset[str],
+    lookups: tuple[CallEffect, ...] = (),
 ) -> tuple[list[ResolvedCallable], tuple[int, str] | None]:
-    """The resolved effects, and (index, note) of the first certain raise in torch's reader."""
+    """The resolved effects with the uncalled lookups (UNKNOWN: an import) in stream order, and
+    (index, note) of the first certain raise in torch's reader."""
     out: list[ResolvedCallable] = []
     raised: tuple[int, str] | None = None
     reader = profile.storage_reader
-    for r in resolve(effects):
+    imports = [ResolvedCallable(e, e.module, e.name, CallableClass.UNKNOWN, None) for e in lookups]
+    merged = sorted([*resolve(effects), *imports], key=lambda r: (r.effect.stream, r.effect.pos))
+    for r in merged:
         if r.module == "persistent_load" and reader:
             accepted, certain = storage_id(_items(r.effect.const_args), reader, True, records)
             cls, source = _reader(profile, accepted)
@@ -231,19 +238,58 @@ def _end(
     return tuple(callables), "unanalyzable", (f"{res.stop.name}: {res.error}",), False
 
 
+def _fix_imports(module: str, name: str) -> tuple[str, str]:
+    """The base find_class below protocol 3 (fix_imports=True: _pickle.c, Lib/pickle.py)."""
+    if (module, name) in _compat_pickle.NAME_MAPPING:
+        return _compat_pickle.NAME_MAPPING[(module, name)]
+    return _compat_pickle.IMPORT_MAPPING.get(module, module), name
+
+
+def _protocols(result: DecodeResult) -> list[tuple[int, int]]:
+    return [(op.pos, op.arg) for op in result.ops if op.name == "PROTO"]  # type: ignore[misc]
+
+
+def _proto_at(protos: list[tuple[int, int]], pos: int) -> int:
+    """The unpickler's protocol when it reaches pos: 0 until a PROTO sets it."""
+    return max(((p, v) for p, v in protos if p < pos), default=(0, 0))[1]
+
+
+def _lookup_is_safe(profile: LoaderProfile, module: str, name: str) -> bool:
+    """A find_class whose import and getattr run nothing unknown: a name the seed table knows
+    (a lookup alone calls nothing), or a storage name torch's find_class answers itself."""
+    reader = profile.storage_reader
+    if reader and (name in reader.legacy_names or f"{module}.{name}" in reader.untyped):
+        return True  # StorageType(name), or torch.storage, which torch has imported
+    return classify_name(*normalize(module, name))[0] is not CallableClass.UNKNOWN
+
+
 def _pass(
     profile: LoaderProfile, results: list[DecodeResult], n: int, records: frozenset[str]
 ) -> tuple[VMResult, list[ResolvedCallable], tuple[int, str] | None]:
     res = run_streams(results, profile.passes[n], Limits())  # type: ignore[arg-type]
-    effects = res.effects
-    if n:
-        remap = profile.remap or {}
-        moved = [remap.get((e.module, e.name), (e.module, e.name)) for e in effects]
-        effects = tuple(
-            replace(e, module=m, name=nm, pass_no=n + 1)
-            for e, (m, nm) in zip(effects, moved, strict=True)
-        )
-    return res, *_classified(profile, effects, records)
+    called = {e.global_pos for e in res.effects if e.global_pos is not None}
+    # find_class imports the module even when nothing calls what it returns.
+    # shortcut: positions are per stream, so this assumes one stream (true of T1-T8 and P1)
+    looked_up = tuple(
+        CallEffect(ref.module, ref.name, "GLOBAL", ref.pos, ref.pos, 0, n + 1)
+        for ref in res.globals
+        if ref.pos not in called and not ref.module.startswith(("ext:", DYNAMIC))
+    )
+    remap = (profile.remap or {}) if n else {}
+    protos = [_protocols(r) for r in results]
+
+    def found(e: CallEffect) -> CallEffect:
+        """The callee the loader's find_class reaches: profile remap, then fix_imports."""
+        m, nm = remap.get((e.module, e.name), (e.module, e.name))
+        if e.global_pos is not None and _proto_at(protos[e.stream], e.global_pos) < 3:
+            m, nm = _fix_imports(m, nm)
+        return replace(e, module=m, name=nm, pass_no=n + 1)
+
+    effects = tuple(found(e) for e in res.effects)
+    lookups = tuple(
+        e for e in map(found, looked_up) if not _lookup_is_safe(profile, e.module, e.name)
+    )
+    return res, *_classified(profile, effects, records, lookups)
 
 
 def _pickle(

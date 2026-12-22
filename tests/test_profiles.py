@@ -156,6 +156,21 @@ WO_CASES: dict[str, tuple[bytes, dict[str, tuple[Effect, Outcome, str]]]] = {
             T8W: (NONE, BLOCKED, "GLOBAL torch.distributed.tensor.DTensor was not an allowed"),
         },
     ),
+    # A6 review 4: _maybe_decode_ascii(b"storage") == "storage", so torch reads on; a computed
+    # typename's value is not modelled
+    "computed_typename": (
+        P2
+        + b"("
+        + g("_codecs", "encode")
+        + bu("storage")
+        + bu("latin1")
+        + b"\x86R"
+        + g("torch", "FloatStorage")
+        + bu("0")
+        + bu("cpu")
+        + b"K\x01tQ.",
+        {T1: (SAFE, UNAN, "typename"), T8W: (SAFE, UNAN, "typename")},
+    ),
     "registered_on_import": (  # 2.15.0: import torch -> device_mesh's add_safe_globals
         P2 + g("torch.distributed._mesh_layout", "_FlatLayout") + b")\x81.",
         {
@@ -259,6 +274,12 @@ PICKLE_CASES: dict[str, tuple[bytes, tuple[Effect, Outcome]]] = {
         (SINK, RAISE),
     ),
     "truncated": (P2 + OD, (NONE, UNAN)),
+    # A6 review 2: find_class imports the module even when nothing calls what it returns
+    "uncalled_global": (P2 + g("mod", "x") + b".", (UNKNOWN, DONE)),
+    "global_as_safe_arg": (P2 + OD + b"(" + g("mod", "x") + b"tR.", (UNKNOWN, DONE)),
+    # A6 review 3: below protocol 3 the base find_class applies _compat_pickle (fix_imports)
+    "py2_module_to_sink": (P2 + g("commands", "getoutput") + bu("x") + b"\x85R.", (SINK, DONE)),
+    "py2_name_to_sink": (P2 + g("StringIO", "open") + bu("x") + b"\x85R.", (SINK, DONE)),
 }
 
 
@@ -315,6 +336,18 @@ STORAGE_CASES: dict[str, tuple[bytes, dict[str, bytes], dict[str, tuple[Effect, 
     ),
     "numel_not_int": (sid(numel=bu("1")), REC, {"all": (UNKNOWN, DONE)}),
     "key_not_str": (sid(key=b"K\x00"), REC, {"all": (UNKNOWN, DONE)}),
+    # A6 review 1: torch finds data/0 for this key (observed), so no missing-record raise
+    "nul_in_key": (sid(key=bu("0\x00zz")), REC, {"all": (UNKNOWN, DONE)}),
+    "nul_in_key_then_sink": (
+        sid(key=bu("0\x00zz"))[:-1] + b"0" + g("builtins", "open") + bu("x") + bu("a") + b"\x86R.",
+        REC,
+        {T2: (SINK, DONE), T8: (SINK, DONE), "all": (UNKNOWN, RAISE)},
+    ),
+    "non_ascii_key": (
+        sid(key=bu("\xe9")),
+        {"archive/data/\xe9": bytes(4)},
+        {"all": (UNKNOWN, DONE)},
+    ),
 }
 
 
@@ -374,6 +407,15 @@ def test_p1_undecidable_lookup_runs_both_branches_and_remaps_pass_2() -> None:
 def test_p1_persistent_id_raises_without_retry() -> None:
     bs = p1_branches(P2 + bu("x") + b"Q.")
     assert [(b.effect, b.outcome) for b in bs] == [(NONE, BLOCKED)]
+
+
+def test_p1_counts_a_lookup_nothing_calls() -> None:
+    assert run(P1, raw(P2 + g("mod", "x") + b"."))[:2] == (UNKNOWN, DONE)
+
+
+def test_py2_names_map_only_below_protocol_3(tmp_path: Path) -> None:
+    p3 = b"\x80\x03" + g("commands", "getoutput") + bu("x") + b"\x85R."  # imports `commands`
+    assert run(T2, zipped(tmp_path, p3))[:2] == (UNKNOWN, DONE)
 
 
 def test_p1_plain_pickle_completes() -> None:

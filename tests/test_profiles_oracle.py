@@ -95,6 +95,8 @@ UNANALYZABLE_SEEN = {
     "decoder stopped": "EOFError",  # truncated: torch's weights-only VM runs out of input
     "TRUNCATED": "EOFError",  # truncated: C _pickle "Ran out of input"
     "SETITEM on a list": "TypeError",  # 2.5.1 only: list indices must be integers, not str
+    # b"storage" passes the typename check, so the reader runs (and finds no data/0 in that zip)
+    "persistent id typename computed in the stream": "RuntimeError",
 }
 
 
@@ -319,6 +321,8 @@ P1_CASES = {
     "list_args": LIST_ARGS,
     "remapped_global": P2 + g("pandas.core.indexes.numeric", "Int64Index") + b")R.",
     "unknown_global": P2 + g("mod", "fn") + b")R.",
+    "uncalled_global": P2 + g("mod", "x") + b".",
+    "py2_module_to_sink": PICKLE_CASES["py2_module_to_sink"][0],
     "persistent_id": P2 + bu("x") + b"Q.",
     "plain": clean_state_dict(),
     "sink_then_c_raises": PICKLE_CASES["sink_then_c_raises"][0],

@@ -107,6 +107,8 @@ def storage_id(
     if not (
         key[0] == "const"
         and type(key[1]) is str
+        and key[1].isascii()  # torch's record lookup cuts at NUL and is not a Python lower()
+        and "\x00" not in key[1]
         and location[0] == "const"
         and type(location[1]) in (str, bytes)
         and numel[0] == "const"
@@ -368,6 +370,12 @@ class _Walk:
         assert isinstance(items, tuple)
         if items:
             first = items[0]
+            if first[0] != "const" and _type(first) in (
+                "builtins.bytes",
+                "builtins.str",
+                "<unknown>",
+            ):
+                raise _Unanalyzable("persistent id typename computed in the stream: not modelled")
             typename = first[1] if first[0] == "const" else None
             if isinstance(typename, bytes):
                 typename = typename.decode("ascii", "replace")  # _maybe_decode_ascii
