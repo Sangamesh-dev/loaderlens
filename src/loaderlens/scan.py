@@ -3,6 +3,7 @@ per stream bytes) -> resolver -> evaluate() -> VerdictVector. Nothing in the fil
 
 import tarfile
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 from loaderlens.containers import (
@@ -35,11 +36,28 @@ def _verdict(p: LoaderProfile, effect: Effect, outcome: Outcome, note: str) -> P
     return ProfileVerdict(p.key, p.row, p.version, p.mode, effect, outcome, (note,))
 
 
+def _ablation_base() -> LoaderProfile:
+    """The ablation baseline (PLAN Task 9): one generic unrestricted c_pickle profile, no fallback
+    passes, no per-loader raise points. It reuses T2's resolver/storage classification (relabelled
+    ABLATION) but is applied as the sole profile to every file, raw or zip."""
+    t2 = next(
+        p
+        for p in load_profiles().values()
+        if p.machine == "pickle" and p.storage_reader and "c_pickle" in p.passes
+    )
+    return replace(t2, key="ABLATION", row="ABLATION", mode="c_pickle", retry_on=(), remap=None)
+
+
 def scan_path(
-    path: Path, *, keys: Sequence[str] | None = None, max_raw_bytes: int = MAX_RAW_BYTES
+    path: Path,
+    *,
+    keys: Sequence[str] | None = None,
+    max_raw_bytes: int = MAX_RAW_BYTES,
+    ablation: bool = False,
 ) -> VerdictVector:
-    """Raises OSError when the file cannot be read."""
-    profiles = select(keys)
+    """Raises OSError when the file cannot be read. With ablation, the single generic baseline
+    profile is used instead of the per-loader matrix (PLAN Task 9)."""
+    profiles = [_ablation_base()] if ablation else select(keys)
     size = path.stat().st_size
     with path.open("rb") as f:
         raw = f.read(max_raw_bytes + 1)  # never more than the cap into memory
@@ -55,6 +73,29 @@ def scan_path(
         if data not in decoded:
             decoded[data] = decode(data)
         return [decoded[data]]
+
+    if ablation:  # one generic profile, read raw or zip, no legacy/not-applicable bookkeeping
+        base = profiles[0]
+        if isinstance(zip_, TorchZip):
+            p = replace(base, container="torch_zip")
+            return VerdictVector(str(path), (evaluate(p, zip_, results(zip_.stream.data)),), ())
+        if isinstance(zip_, ContainerError):
+            p = replace(base, container="torch_zip")
+            bad = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, f"ContainerError: {zip_}")
+            return VerdictVector(str(path), (bad,), ())
+        p = replace(base, container="raw")
+        if over_cap:
+            note = f"file is {size} bytes, over the {max_raw_bytes}-byte raw-file cap"
+            v = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note)
+            return VerdictVector(str(path), (v,), ())
+        if results(raw)[0].ops:
+            stream = PickleStream(str(path), None, raw)
+            return VerdictVector(str(path), (evaluate(p, stream, results(raw)),), ())
+        if tarfile.is_tarfile(path):  # a tar torch.load reads via its legacy path: not clean
+            note = "legacy tar path (T4) not modelled; torch.load still reads this file"
+            v = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note)
+            return VerdictVector(str(path), (v,), ())
+        return VerdictVector(str(path), (), ())  # torch.load would reject this file: nothing runs
 
     # A non-zip file torch.load still reads via its legacy path (T3/T4/T5), which these torch-zip
     # profiles don't model yet: a pickle (any complete op) or a tar is UNANALYZABLE, not a silent

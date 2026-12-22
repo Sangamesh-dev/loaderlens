@@ -60,6 +60,24 @@ def test_unreadable_file_exits_2(tmp_path: Path) -> None:
     assert r.returncode == 2 and "cannot read" in r.stderr
 
 
+def test_ablation_is_one_generic_profile_that_still_flags_a_sink(tmp_path: Path) -> None:
+    path = tmp_path / "canary.pkl"
+    path.write_bytes(canary_reduce(MARKER, via="GLOBAL"))
+    r = cli("scan", str(path), "--ablation", "--json")
+    assert r.returncode == 1, r.stderr
+    v = json.loads(r.stdout)
+    assert [p["key"] for p in v["verdicts"]] == ["ABLATION"]
+    assert v["verdicts"][0]["effect"] == "SINK"
+
+
+def test_ablation_keeps_the_storage_allowlist_so_a_benign_model_is_clean(tmp_path: Path) -> None:
+    from canaries import clean_state_dict
+
+    path = torch_zip(tmp_path, clean_state_dict())
+    r = cli("scan", str(path), "--ablation")
+    assert r.returncode == 0, (r.stdout, r.stderr)
+
+
 def test_json_and_sarif_outputs(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = torch_zip(tmp_path, canary_reduce(MARKER, via="GLOBAL"))
     sarif = tmp_path / "out.sarif"

@@ -33,18 +33,23 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--json", action="store_true", help="print the full verdict vector as JSON")
     scan.add_argument("--sarif", type=Path, metavar="OUT", help="also write SARIF 2.1.0 here")
     scan.add_argument("--profiles", help="comma-separated profile keys or row ids (e.g. T1,T8)")
+    scan.add_argument(
+        "--ablation",
+        action="store_true",
+        help="one generic c_pickle profile, no fallback/per-loader raises (Task 9 baseline)",
+    )
     args = parser.parse_args(argv)
     if args.command is None:
         print(__version__)
         return 0
-    keys = args.profiles.split(",") if args.profiles else None
+    keys = None if args.ablation else (args.profiles.split(",") if args.profiles else None)
     if keys is not None:
         try:
             select(keys)
         except ValueError as e:
             parser.error(str(e))  # exits 2
     try:
-        v = scan_path(args.file, keys=keys)
+        v = scan_path(args.file, keys=keys, ablation=args.ablation)
     except OSError as e:
         print(f"loaderlens: cannot read {args.file}: {e.strerror or e}", file=sys.stderr)
         return 2
