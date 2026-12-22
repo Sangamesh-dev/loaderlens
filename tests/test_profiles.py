@@ -404,6 +404,17 @@ def test_p1_undecidable_lookup_runs_both_branches_and_remaps_pass_2() -> None:
     assert ("pandas.core.indexes.numeric", "Int64Index", 1) in callees
 
 
+def test_p1_tie_keeps_the_branch_that_runs_more_callables() -> None:
+    # pass 1 (C _pickle) raises on the F1_0 float after builtins.open; pass 2 (pure Python)
+    # accepts it and runs both opens to completion. Both branches are SINK, so severity ties;
+    # the fuller branch (what really ran) must win, for the outcome and for the findings.
+    red = g("builtins", "open") + bu(str(MARKER)) + bu("a") + b"\x86R"
+    tie = PROTO2 + red + b"F1_0\n" + g("io", "open") + bu(str(MARKER)) + bu("a") + b"\x86R."
+    assert run(P1, raw(tie))[:2] == (SINK, DONE)  # pandas completes, not RAISES_AFTER_EFFECTS
+    v = evaluate(load_profiles()[P1], raw(tie), [decode(tie)])
+    assert {(f.module, f.name) for f in v.findings} == {("builtins", "open"), ("io", "open")}
+
+
 def test_p1_persistent_id_raises_without_retry() -> None:
     bs = p1_branches(P2 + bu("x") + b"Q.")
     assert [(b.effect, b.outcome) for b in bs] == [(NONE, BLOCKED)]

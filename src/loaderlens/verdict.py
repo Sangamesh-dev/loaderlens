@@ -44,6 +44,20 @@ def severity(effect: Effect, outcome: Outcome) -> Severity:
 
 
 @dataclass(frozen=True)
+class Finding:
+    """A callable outside the loader's allowlist that this profile's loader reaches."""
+
+    module: str
+    name: str
+    cls: str  # resolver.CallableClass value: direct_sink | known_gadget | unknown
+    via: str  # the opcode that calls it (REDUCE, BUILD, ...) or GLOBAL for a lookup alone
+    pos: int  # byte offset in the stream
+    member: str | None  # the zip record the stream is; None for the raw file
+    pass_no: int  # 2 for P1's retry
+    source: str | None  # the seed table's citation; None for unknown
+
+
+@dataclass(frozen=True)
 class ProfileVerdict:
     key: str  # e.g. "T1@2.15.0[weights_only=True]"
     row: str  # LOADER_MATRIX row id
@@ -52,6 +66,7 @@ class ProfileVerdict:
     effect: Effect
     outcome: Outcome
     notes: tuple[str, ...] = ()
+    findings: tuple[Finding, ...] = ()  # in the order the loader reaches them
 
     @property
     def severity(self) -> Severity:

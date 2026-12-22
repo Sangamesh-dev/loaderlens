@@ -17,7 +17,7 @@ from pathlib import Path
 from loaderlens.containers import PickleStream, TorchZip
 from loaderlens.decoder import DecodeResult, StopReason
 from loaderlens.resolver import CallableClass, ResolvedCallable, classify_name, normalize, resolve
-from loaderlens.verdict import Effect, Outcome, ProfileVerdict, severity
+from loaderlens.verdict import Effect, Finding, Outcome, ProfileVerdict, severity
 from loaderlens.vm import DYNAMIC, CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
 from loaderlens.weights_only import Item, StorageReader, WeightsOnly, storage_id
 from loaderlens.weights_only import run as run_weights_only
@@ -48,6 +48,7 @@ class LoaderProfile:
     remap: dict[tuple[str, str], tuple[str, str]] | None = None  # pass 2 find_class rewrite
     weights_only: WeightsOnly | None = None
     storage_reader: StorageReader | None = None  # torch's persistent_load (T1, T2, T8)
+    compressed_extensions: tuple[str, ...] = ()  # P1: names pandas decompresses first
 
     def fields(self) -> set[str]:
         return set(self.toml_fields)
@@ -116,6 +117,7 @@ def load_profiles() -> dict[str, LoaderProfile]:
             remap=_pairs(remap) if remap else None,
             weights_only=specs[p["weights_only"]] if "weights_only" in p else None,
             storage_reader=readers[p["storage_reader"]] if "storage_reader" in p else None,
+            compressed_extensions=tuple(p.get("compressed_extensions", ())),
         )
     return out
 
@@ -343,11 +345,36 @@ def evaluate(
     profile: LoaderProfile, container: TorchZip | PickleStream, decode_results: list[DecodeResult]
 ) -> ProfileVerdict:
     bs = branches(profile, container, decode_results)
-    worst = max(bs, key=lambda b: severity(b.effect, b.outcome))  # the first, on a tie
+    # worst severity, then the branch that reached more callables: when two branches tie (e.g. P1's
+    # C pass raises after a sink while the Python retry runs more and completes), the fuller branch
+    # is what really ran, so its outcome and its findings are the ones to report.
+    worst = max(bs, key=lambda b: (severity(b.effect, b.outcome), len(b.callables)))
     notes = worst.notes
     if len(bs) > 1:
         others = [f"other branch: {b.effect.value}/{b.outcome.value}" for b in bs if b is not worst]
         notes = (*notes, *others)
+    member = container.stream.member if isinstance(container, TorchZip) else container.member
+    findings = tuple(
+        Finding(
+            c.module,
+            c.name,
+            c.cls.value,
+            c.effect.via,
+            c.effect.pos,
+            member,
+            c.effect.pass_no,
+            c.source,
+        )
+        for c in worst.callables
+        if c.cls is not CallableClass.ALLOWLISTED
+    )
     return ProfileVerdict(
-        profile.key, profile.row, profile.version, profile.mode, worst.effect, worst.outcome, notes
+        profile.key,
+        profile.row,
+        profile.version,
+        profile.mode,
+        worst.effect,
+        worst.outcome,
+        notes,
+        findings,
     )
