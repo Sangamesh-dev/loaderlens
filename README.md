@@ -36,7 +36,7 @@ A pickle file can call any Python function while it loads, and many model files 
 
 ## Results
 
-0 misses, 0 false positives and 0 errors on our 33-sample benchmark (17 malicious, 16 benign) vs 4 other scanners. LoaderLens detected 14 of the 17 malicious samples and flagged the other 3 as unanalyzable, which it never reports as clean.
+0 misses, 0 false positives and 0 errors on our 33-sample benchmark (17 malicious, 16 benign) vs 4 other scanners. LoaderLens detected 14 of the 17 malicious samples and flagged the other 3 as unanalyzable, which it never reports as clean; fickling detected all 17, but also flagged 15 of the 16 benign files.
 
 | Scanner | Detected | Missed | Unanalyzable | False positives | Errors |
 |---|---|---|---|---|---|
@@ -52,7 +52,6 @@ A pickle file can call any Python function while it loads, and many model files 
 
 - We wrote every sample ourselves, so the corpus reflects what we thought of. Three samples rebuild publicly disclosed bypasses.
 - 33 samples is few. One sample moves a rate by about six points.
-- fickling detects more than LoaderLens here. It also flags 15 of the 16 benign files.
 - LoaderLens could not analyse 1 of the 16 benign files, and says so.
 - Two samples are left out until the affected vendors have been told. LoaderLens called neither of them clean.
 
@@ -113,7 +112,7 @@ Exit codes, checked in this order:
 | 3 | No loader profile applies to this file |
 | 1 | A loader would reach a dangerous or unknown callable |
 | 2 | A loader's result could not be determined, or the file could not be read |
-| 0 | Every loader is clean or blocks the file |
+| 0 | No loader reaches anything dangerous or unknown, or the loader blocks the file |
 
 ## Built today
 
@@ -144,7 +143,9 @@ None of this exists yet:
 | PyTorch zip (`torch.save`) | torch 2.15.0 and 2.5.1, each with `weights_only` on and off |
 | Raw pickle | pandas 3.1.2 `read_pickle` |
 
-LoaderLens goes by content; the file extension does not decide the format. It recognises the legacy torch format, tar files and compressed pandas pickles but does not model them, so it reports them as unanalyzable.
+PyTorch files are recognised by content. For pandas, a compression extension such as `.gz` counts too, because `read_pickle` goes by it.
+
+LoaderLens does not model the legacy torch format, tar files or compressed pandas pickles yet, and reports them as unanalyzable. `torch.load` also reads a raw pickle through its legacy path, so a clean raw pickle exits with 2. If you only load it with pandas, use `--profiles P1`.
 
 </details>
 
@@ -168,7 +169,7 @@ The command-line tool makes no network calls. The demo site runs the same Python
 <details>
 <summary>Threat model and limitations</summary>
 
-The model file is the only untrusted input. LoaderLens reads its bytes and nothing else from it. The [threat model](docs/ARCHITECTURE.md#7-trust-boundaries--the-tools-own-threat-model) lists each threat with the test that covers it.
+The model file is the only untrusted input. LoaderLens reads its bytes and nothing else from it. The [threat model](docs/ARCHITECTURE.md#7-trust-boundaries--the-tools-own-threat-model) lists each threat with its test, or a TODO where there is none yet.
 
 - A clean verdict covers the loader versions in the table above and nothing else.
 - LoaderLens looks at what runs during loading. It does not judge weights, or code you run afterwards.

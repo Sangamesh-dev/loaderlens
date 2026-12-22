@@ -92,8 +92,7 @@ def open_torch_zip(path: Path, *, max_member_bytes: int = MAX_MEMBER_BYTES) -> T
         with zipfile.ZipFile(path) as z:
             infos = z.infolist()
             info, is_torchscript = _torch_layout(infos)
-            # a central directory that is not where the end record says: refuse
-            # (ADR 0006)
+            # a central directory that is not where the end record says: refuse (ADR 0006)
             stated = zipfile._EndRecData(z.fp)[zipfile._ECD_OFFSET]  # type: ignore[attr-defined]
             if z.start_dir != stated:
                 raise ContainerError(f"central directory at {z.start_dir}, end record: {stated}")
