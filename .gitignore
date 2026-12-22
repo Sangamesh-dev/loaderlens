@@ -30,3 +30,4 @@ htmlcov/
 *.tgz
 *.tar.gz
 *.zip
+bench/*_PRIVATE.md
