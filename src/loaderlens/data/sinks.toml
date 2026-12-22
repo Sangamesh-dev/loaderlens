@@ -1447,6 +1447,13 @@ source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/batch
 note = "BUILD: Module.__setstate__ module.py#L1933"
 
 [[entry]]
+module = "torch.nn.modules.flatten"
+name = "Flatten"
+class = "allowlisted"
+source = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/nn/modules/flatten.py#L12"
+note = "no custom __setstate__ (flatten.py: none before Unflatten#L64); BUILD: Module.__setstate__ module.py#L1933"
+
+[[entry]]
 module = "torch.nn.modules.container"
 name = "Sequential"
 class = "allowlisted"

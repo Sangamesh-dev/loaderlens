@@ -26,11 +26,10 @@ def _fickling(path: str) -> str:
     import fickling
 
     try:
-        if zipfile.is_zipfile(path):  # fickling's own zip dispatch
+        if zipfile.is_zipfile(path):  # fickling's own zip dispatch (documented public API)
             results = fickling.scan_zip_archive(path, graceful=True)
             return "detected" if any(not r.is_safe for r in results.values()) else "clean"
-        r = fickling.scan_file(path, graceful=True)
-        return "detected" if not r.is_safe else "clean"
+        return "detected" if not fickling.is_likely_safe(path) else "clean"  # documented one-liner
     except Exception:  # noqa: BLE001 -- a parse failure is an error, counted apart from detection
         return "error"
 

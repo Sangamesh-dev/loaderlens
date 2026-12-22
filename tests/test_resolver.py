@@ -122,6 +122,11 @@ def test_torch_rebuild_is_allowlisted() -> None:
     assert classify_name("numpy._core.multiarray", "_reconstruct")[0] is A
 
 
+def test_torch_nn_flatten_is_allowlisted() -> None:
+    cls, source = classify_name("torch.nn.modules.flatten", "Flatten")
+    assert cls is A and source is not None and "nn/modules/flatten.py#L12" in source
+
+
 @pytest.mark.parametrize(
     ("module", "name"),
     [("mymod", "f"), (DYNAMIC, DYNAMIC), ("<result of #0>", ""), ("os", "path"), ("ext:1", "")],

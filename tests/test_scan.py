@@ -94,6 +94,21 @@ def test_torch_tar_is_unanalyzable_not_clean(tmp_path: Path) -> None:
     assert v.worst() is Severity.MEDIUM  # never CLEAN / exit 3 on a file torch executes
 
 
+def test_ablation_on_a_torch_tar_is_unanalyzable_not_clean(tmp_path: Path) -> None:
+    import io
+    import tarfile
+
+    path = tmp_path / "legacy.pt"  # tar torch.load reads it; ablation must not report it clean
+    with tarfile.open(path, "w") as t:
+        data = canary_reduce(MARKER, via="GLOBAL")
+        info = tarfile.TarInfo("pickle")
+        info.size = len(data)
+        t.addfile(info, io.BytesIO(data))
+    v = scan_path(path, ablation=True)
+    assert v.verdicts and all(p.outcome is UNAN for p in v.verdicts)  # not an empty/clean vector
+    assert v.worst() is not Severity.CLEAN
+
+
 def test_no_profile_applies_to_a_file_with_no_pickle_opcode(tmp_path: Path) -> None:
     path = tmp_path / "x.bin"
     path.write_bytes(b"\xff\xfe not a pickle")  # pickle.load raises at byte 0: nothing runs

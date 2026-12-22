@@ -83,11 +83,19 @@ def scan_path(
             p = replace(base, container="torch_zip")
             bad = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, f"ContainerError: {zip_}")
             return VerdictVector(str(path), (bad,), ())
+        p = replace(base, container="raw")
+        if over_cap:
+            note = f"file is {size} bytes, over the {max_raw_bytes}-byte raw-file cap"
+            v = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note)
+            return VerdictVector(str(path), (v,), ())
         if results(raw)[0].ops:
-            p = replace(base, container="raw")
             stream = PickleStream(str(path), None, raw)
             return VerdictVector(str(path), (evaluate(p, stream, results(raw)),), ())
-        return VerdictVector(str(path), (), ())  # no complete opcode: nothing to analyze
+        if tarfile.is_tarfile(path):  # a tar torch.load reads via its legacy path: not clean
+            note = "legacy tar path (T4) not modelled; torch.load still reads this file"
+            v = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note)
+            return VerdictVector(str(path), (v,), ())
+        return VerdictVector(str(path), (), ())  # torch.load would reject this file: nothing runs
 
     # A non-zip file torch.load still reads via its legacy path (T3/T4/T5), which these torch-zip
     # profiles don't model yet: a pickle (any complete op) or a tar is UNANALYZABLE, not a silent
