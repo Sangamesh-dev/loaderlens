@@ -39,7 +39,6 @@ export function Compare({ bench }: { bench: Bench | null }) {
     missed: bestOf(ms, (m) => m.missed_malicious, false),
     fp: bestOf(ms, (m) => m.false_positive_rate_benign_models, false),
     err: bestOf(ms, (m) => m.error_rate, false),
-    unan: bestOf(ms, (m) => m.flagged_unanalyzable_malicious, false),
     det: bestOf(ms, (m) => m.detection_rate_malicious, true),
   };
 
@@ -70,7 +69,7 @@ export function Compare({ bench }: { bench: Bench | null }) {
                     <td><Best v={m.missed_malicious} best={best.missed}>{m.missed_malicious}/{m.malicious_total}</Best></td>
                     <td><Best v={m.false_positive_rate_benign_models} best={best.fp}>{rate(m.false_positive_rate_benign_models, m.fp_n, m.benign_total)}</Best></td>
                     <td><Best v={m.error_rate} best={best.err}>{rate(m.error_rate, m.error_n, m.cells_total)}</Best></td>
-                    <td><Best v={m.flagged_unanalyzable_malicious} best={best.unan}>{m.flagged_unanalyzable_malicious}/{m.malicious_total}</Best></td>
+                    <td>{m.flagged_unanalyzable_malicious}/{m.malicious_total}</td>{/* not a quality metric: tools without this state would always "win" */}
                     <td><Best v={m.detection_rate_malicious} best={best.det}>{rate(m.detection_rate_malicious, m.detected_n, m.malicious_total)}</Best></td>
                   </tr>
                 );

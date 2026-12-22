@@ -22,7 +22,7 @@ function detail(p: ProfileVerdict): string {
   return "no findings";
 }
 
-const LANE_H = 76; // keeps the SVG connectors aligned with the lane rows
+const LANE_H = 92; // fixed height fits a 2-line detail and keeps the SVG connectors aligned
 const BUS_W = 72;
 
 // The signature visual: the scanned file on the left, one lane per loader path fanning out to its

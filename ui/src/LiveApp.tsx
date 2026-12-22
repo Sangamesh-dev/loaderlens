@@ -5,7 +5,8 @@ import { Shell } from "./Shell";
 import { ReportTabs, type TabId } from "./ReportTabs";
 
 const MAX_BYTES = 200 * 1024 * 1024;
-const MIN_SHOW = 600; // ms: keep the pipeline on screen long enough to read, even for a 40ms scan
+const MIN_SHOW = 600; // ms: keep the progress panel on screen long enough to read, even for a 40ms scan
+const STEP_MS = 140; // readability floor: each stage stays lit at least this long (brief: ~120ms)
 const GITHUB_URL = "https://github.com/loaderlens/loaderlens"; // placeholder
 
 type Sample = { label: string; file: string };
@@ -22,19 +23,17 @@ const STAGES = [
   { key: "profiles", label: "Profiles" },
   { key: "verdict", label: "Verdict" },
 ] as const;
-type StageKey = (typeof STAGES)[number]["key"];
-type StageState = "pending" | "active" | "done";
-type Pipe = Record<StageKey, { state: StageState; detail?: string }>;
-const PIPE0 = (): Pipe =>
-  Object.fromEntries(STAGES.map((s, i) => [s.key, { state: i === 0 ? "active" : "pending" }])) as Pipe;
 
 type Chip = { name: string; size: number; kind: string };
+type Report = { data: ReportData; name: string; sample: boolean; tab: TabId };
 type Status =
   | { k: "idle" }
   | { k: "booting"; msg: string; chip?: Chip }
-  | { k: "scanning"; chip?: Chip; pipe: Pipe; live: string }
-  | { k: "report"; data: ReportData; name: string; sample: boolean; tab: TabId }
+  | { k: "scanning"; chip?: Chip; stageIdx: number; counter: string }
+  | { k: "report"; report: Report }
   | { k: "error"; message: string };
+
+type ScanData = { container?: string; ops?: number; calls?: number; loaders?: number };
 
 const PRIVACY = "Your file never leaves your browser. LoaderLens reads its bytes and executes nothing.";
 const prefersReduced = () =>
@@ -51,6 +50,19 @@ function kindOf(name: string, type: string): string {
   return dot >= 0 ? name.slice(dot) : "file";
 }
 
+// The live counter shown above the track for the active stage. Every value is real (from worker
+// events); stages whose data has not arrived yet show a verb, never a fake number.
+function counterFor(idx: number, d: ScanData): string {
+  switch (STAGES[idx]?.key) {
+    case "unpack": return d.container ? `${d.container} unpacked` : "Reading file";
+    case "decode": return d.ops != null ? `${d.ops} ops decoded` : "Decoding";
+    case "vm": return d.calls != null ? `${d.calls} call${d.calls === 1 ? "" : "s"} found` : "Simulating";
+    case "resolver": return d.calls != null ? `${d.calls} callable${d.calls === 1 ? "" : "s"} resolved` : "Resolving";
+    case "profiles": return d.loaders != null ? `${d.loaders}/${d.loaders} loaders checked` : "Evaluating";
+    default: return "Verdict ready";
+  }
+}
+
 export function LiveApp() {
   const [status, setStatus] = useState<Status>({ k: "idle" });
   const [dragging, setDragging] = useState(false);
@@ -58,8 +70,10 @@ export function LiveApp() {
   const worker = useRef<Worker | null>(null);
   const bench = useRef<Bench | null>(null);
   const wheel = useRef<string | null>(null);
-  const pending = useRef<{ sample: boolean; tab: TabId; chip?: Chip; start: number }>({
-    sample: false, tab: "verdict", start: 0,
+  const pending = useRef<{ sample: boolean; tab: TabId; chip?: Chip }>({ sample: false, tab: "verdict" });
+  // Pacing state: real event data, the finished report (once it arrives), and the display cursor.
+  const scan = useRef<{ data: ScanData; report?: Report; start: number; idx: number; started: boolean; timer?: number }>({
+    data: {}, start: 0, idx: 0, started: false,
   });
 
   useEffect(() => {
@@ -70,53 +84,56 @@ export function LiveApp() {
       wheel.current = new URL((m as { wheel: string }).wheel, location.href).href;
     }).catch(() => undefined);
 
+    const toReportIfReady = () => {
+      const r = scan.current.report;
+      if (!r) return; // the verdict is drawn only once the worker's result has arrived
+      const wait = prefersReduced() ? 0 : Math.max(0, MIN_SHOW - (Date.now() - scan.current.start));
+      scan.current.timer = self.setTimeout(() => setStatus({ k: "report", report: r }), wait);
+    };
+    // Reveal one stage per STEP_MS so even a sub-100ms scan stays readable; the counts are real.
+    const advance = () => {
+      const idx = scan.current.idx;
+      if (idx >= STAGES.length) { toReportIfReady(); return; }
+      setStatus({ k: "scanning", chip: pending.current.chip, stageIdx: idx, counter: counterFor(idx, scan.current.data) });
+      scan.current.idx = idx + 1;
+      scan.current.timer = self.setTimeout(advance, prefersReduced() ? 0 : STEP_MS);
+    };
+    const startTicker = () => {
+      if (scan.current.started) return;
+      scan.current.started = true;
+      advance();
+    };
+
     const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     w.onmessage = (e: MessageEvent<FromWorker>) => {
       const m = e.data;
       if (m.type === "booting") {
         setStatus({ k: "booting", msg: m.msg, chip: pending.current.chip });
       } else if (m.type === "stage") {
-        setStatus((s) => {
-          const pipe: Pipe = s.k === "scanning" ? { ...s.pipe } : PIPE0();
-          if (m.stage === "unpack") {
-            pipe.unpack = { state: "done", detail: m.text };
-            pipe.decode = { state: "active" };
-          } else if (m.stage === "decode") {
-            pipe.decode = { state: "done", detail: `${m.ops ?? 0} ops` };
-            pipe.vm = { state: "active" };
-          } else if (m.stage === "analyze") {
-            pipe.vm = { state: "active" };
-            pipe.resolver = { state: "active" };
-            pipe.profiles = { state: "active" };
-          }
-          const live = m.stage === "decode" ? `Decoded ${m.ops ?? 0} ops`
-            : m.stage === "unpack" ? `Unpacked ${m.text}` : "Analysing";
-          return { k: "scanning", chip: pending.current.chip, pipe, live };
-        });
+        if (m.stage === "unpack") scan.current.data.container = m.text;
+        else if (m.stage === "decode") scan.current.data.ops = m.ops;
+        startTicker();
       } else if (m.type === "result") {
-        const pipe = PIPE0();
-        for (const s of STAGES) pipe[s.key] = { state: "done" };
-        pipe.decode.detail = `${m.ops} ops`;
-        pipe.vm.detail = `${m.calls} call${m.calls === 1 ? "" : "s"}`;
-        pipe.profiles.detail = `${m.loaders} loader${m.loaders === 1 ? "" : "s"}`;
-        setStatus({ k: "scanning", chip: pending.current.chip, pipe, live: "Verdict ready" });
-        const data: ReportData = { vector: JSON.parse(m.vector), bench: bench.current, sarif: m.sarif };
-        const show = () =>
-          setStatus({ k: "report", data, name: m.name, sample: pending.current.sample, tab: pending.current.tab });
-        const wait = prefersReduced() ? 0 : Math.max(0, MIN_SHOW - (Date.now() - pending.current.start));
-        wait ? setTimeout(show, wait) : show();
+        const d = scan.current.data;
+        d.calls = m.calls; d.loaders = m.loaders; if (d.ops == null) d.ops = m.ops;
+        scan.current.report = {
+          data: { vector: JSON.parse(m.vector), bench: bench.current, sarif: m.sarif },
+          name: m.name, sample: pending.current.sample, tab: pending.current.tab,
+        };
+        startTicker();
+        if (scan.current.idx >= STAGES.length) toReportIfReady(); // ticker already caught up
       } else if (m.type === "error") setStatus({ k: "error", message: m.message });
     };
     worker.current = w;
-    return () => w.terminate();
+    return () => {
+      if (scan.current.timer) clearTimeout(scan.current.timer);
+      w.terminate();
+    };
   }, []);
 
   // Move focus to the verdict headline when the report lands (announces the result to AT).
   useEffect(() => {
-    if (status.k === "report") {
-      const el = document.querySelector<HTMLElement>(".headline");
-      el?.focus();
-    }
+    if (status.k === "report") document.querySelector<HTMLElement>(".headline")?.focus();
   }, [status.k]);
 
   function run(name: string, bytes: ArrayBuffer, sample: boolean, tab: TabId, chip?: Chip) {
@@ -124,8 +141,10 @@ export function LiveApp() {
       setStatus({ k: "error", message: "Build manifest missing \u2014 run scripts/build_site.py." });
       return;
     }
-    pending.current = { sample, tab, chip, start: Date.now() };
-    setStatus({ k: "scanning", chip, pipe: PIPE0(), live: "Starting scan" });
+    if (scan.current.timer) clearTimeout(scan.current.timer);
+    pending.current = { sample, tab, chip };
+    scan.current = { data: {}, start: Date.now(), idx: 0, started: false };
+    setStatus({ k: "scanning", chip, stageIdx: 0, counter: "Starting scan" });
     const msg: ToWorker = { type: "scan", name, bytes, wheelUrl: wheel.current };
     worker.current?.postMessage(msg, [bytes]);
   }
@@ -148,7 +167,7 @@ export function LiveApp() {
     const resp = await fetch("./" + s.file);
     const buf = await resp.arrayBuffer();
     const chip: Chip = { name: s.file.split("/").pop() ?? s.label, size: buf.byteLength, kind: "sample" };
-    run(s.label, buf, true, tab, chip);
+    run(chip.name, buf, true, tab, chip); // show the real file name, not the menu label
   }
 
   function reset() {
@@ -157,9 +176,11 @@ export function LiveApp() {
 
   if (status.k === "report") {
     return (
-      <Shell path={status.name} sample={status.sample}>
-        <p class="rescan"><button class="btn" onClick={reset}>Scan another file</button></p>
-        <ReportTabs data={status.data} initialTab={status.tab} />
+      <Shell path={status.report.name} sample={status.report.sample}>
+        <div class="report-enter">
+          <p class="rescan"><button class="btn" onClick={reset}>Scan another file</button></p>
+          <ReportTabs data={status.report.data} initialTab={status.report.tab} />
+        </div>
       </Shell>
     );
   }
@@ -169,9 +190,9 @@ export function LiveApp() {
   return (
     <Shell>
       <div class="live">
-        {status.k === "idle" && (
-          <header class="hero">
-            <h1 class="hero-h1">Find hidden code in AI model files</h1>
+        <header class={`hero${busy ? " hero--compact" : ""}`}>
+          <h1 class="hero-h1">Find hidden code in AI model files</h1>
+          <div class="hero-extra">
             <p class="hero-sub">LoaderLens predicts what each real loader (torch, pandas) would
               execute, without running anything.</p>
             <ol class="hero-steps">
@@ -181,27 +202,22 @@ export function LiveApp() {
             </ol>
             <p class="hero-links">
               <button class="linkbtn" onClick={() => onSample(SAMPLES[1], "compare")}>
-                0 misses, 0 false positives, 0 errors vs 6 scanners →
+                0 misses, 0 false positives, 0 errors on our 35-sample benchmark (vs 4 other scanners) →
               </button>
               <a class="linkbtn" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
               <button class="linkbtn" onClick={() => onSample(SAMPLES[1], "how")}>How it works</button>
             </p>
-          </header>
-        )}
-
-        {status.k === "scanning" ? (
-          <div class="scanstage">
-            {status.chip && <FileChip chip={status.chip} />}
-            <Pipeline pipe={status.pipe} />
-            <p class="visually-hidden" role="status" aria-live="polite">{status.live}</p>
           </div>
+        </header>
+
+        {busy ? (
+          <ProgressPanel status={status} />
         ) : (
           <div
-            class={`dropzone${dragging ? " over" : ""}${shake ? " shake" : ""}${busy ? " busy" : ""}`}
+            class={`dropzone${dragging ? " over" : ""}${shake ? " shake" : ""}`}
             role="button"
             tabIndex={0}
             aria-label="Drop a model file to scan, or press Enter to choose one"
-            aria-busy={busy}
             onAnimationEnd={() => setShake(false)}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
@@ -210,30 +226,20 @@ export function LiveApp() {
               setDragging(false);
               void onFile(e.dataTransfer?.files?.[0]);
             }}
-            onClick={() => !busy && document.getElementById("file-input")?.click()}
+            onClick={() => document.getElementById("file-input")?.click()}
             onKeyDown={(e) => {
-              if (!busy && (e.key === "Enter" || e.key === " ")) {
+              if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 document.getElementById("file-input")?.click();
               }
             }}
           >
-            {status.k === "booting" ? (
-              <>
-                {status.chip && <FileChip chip={status.chip} />}
-                <p class="dz-status" role="status" aria-live="polite">{status.msg}</p>
-                <div class="bootbar" aria-hidden="true"><span /></div>
-              </>
-            ) : (
-              <>
-                <svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 16V4M12 4l-4 4M12 4l4 4" class="vd-stroke" />
-                  <path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" class="vd-stroke" />
-                </svg>
-                <p class="dz-title">{dragging ? "Release to scan" : "Drop a model file here"}</p>
-                <p class="dz-sub">or <span class="dz-link">choose a file</span> · up to 200 MB</p>
-              </>
-            )}
+            <svg class="dz-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 16V4M12 4l-4 4M12 4l4 4" class="vd-stroke" />
+              <path d="M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" class="vd-stroke" />
+            </svg>
+            <p class="dz-title">{dragging ? "Release to scan" : "Drop a model file here"}</p>
+            <p class="dz-sub">or <span class="dz-link">choose a file</span> · up to 200 MB</p>
             <input id="file-input" type="file" tabIndex={-1} class="visually-hidden"
               onChange={(e) => void onFile((e.currentTarget as HTMLInputElement).files?.[0])} />
           </div>
@@ -241,11 +247,11 @@ export function LiveApp() {
 
         {status.k === "error" ? <p class="dz-error" role="alert">{status.message}</p> : null}
 
-        {status.k !== "scanning" && (
+        {!busy && (
           <div class="samples">
             <span class="samples-label">Or try a sample:</span>
             {SAMPLES.map((s) => (
-              <button key={s.file} class="btn" disabled={busy} onClick={() => void onSample(s)}>{s.label}</button>
+              <button key={s.file} class="btn" onClick={() => void onSample(s)}>{s.label}</button>
             ))}
           </div>
         )}
@@ -268,19 +274,40 @@ function FileChip({ chip }: { chip: Chip }) {
   );
 }
 
-function Pipeline({ pipe }: { pipe: Pipe }) {
+function Check() {
   return (
-    <ol class="pipeline" aria-label="Scan pipeline">
-      {STAGES.map((s) => {
-        const st = pipe[s.key];
-        return (
-          <li key={s.key} class={`ps-stage ${st.state}`}>
-            <span class="ps-dot" aria-hidden="true" />
-            <span class="ps-label">{s.label}</span>
-            {st.detail && <span class="ps-count mono">{st.detail}</span>}
-          </li>
-        );
-      })}
-    </ol>
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="track-check">
+      <path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2.5"
+        stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
+}
+
+function ProgressPanel({ status }: { status: Status }) {
+  const booting = status.k === "booting";
+  const chip = status.k === "booting" || status.k === "scanning" ? status.chip : undefined;
+  const stageIdx = status.k === "scanning" ? status.stageIdx : 0;
+  const counter = status.k === "scanning" ? status.counter : status.k === "booting" ? status.msg : "";
+  const progress = Math.min(1, stageIdx / (STAGES.length - 1));
+  return (
+    <div class="progpanel">
+      {chip && <FileChip chip={chip} />}
+      <div class="prog-counter mono" role="status" aria-live="polite">{counter}</div>
+      {booting ? (
+        <div class="bootbar" aria-hidden="true"><span /></div>
+      ) : (
+        <ol class="track" style={`--progress:${progress}`} aria-label="Scan pipeline">
+          {STAGES.map((s, i) => {
+            const state = i < stageIdx ? "done" : i === stageIdx ? "active" : "pending";
+            return (
+              <li key={s.key} class={`track-stage ${state}`}>
+                <span class="track-node">{state === "done" ? <Check /> : i + 1}</span>
+                <span class="track-name">{s.label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
   );
 }

@@ -443,5 +443,5 @@ def test_stack_global_canary_vector(tmp_path: Path) -> None:
         T1: (NONE, BLOCKED),
         T2: (SINK, DONE),
         T8: (SINK, DONE),
-        T8W: (NONE, BLOCKED),  # torch 2.5.1's weights-only VM has no STACK_GLOBAL either (oracle)
+        T8W: (NONE, BLOCKED),  # torch 2.5.1 WO VM also rejects opcode 0 (140) (oracle)
     }

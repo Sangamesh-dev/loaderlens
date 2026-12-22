@@ -56,9 +56,11 @@ def test_xss_module_name_is_only_escaped(tmp_path: Path) -> None:
     assert "\\u003c/script\\u003e\\u003cimg src=x onerror=alert(1)\\u003e" in html
 
 
-def test_template_is_under_400kb() -> None:
+def test_template_is_under_600kb() -> None:
+    # Budget guards against runaway bloat; ~477 KB of that is the embedded Geist Mono
+    # font that keeps the report a single self-contained file.
     assert TEMPLATE.exists(), "run scripts/build_ui.py"
-    assert TEMPLATE.stat().st_size < 400 * 1024, TEMPLATE.stat().st_size
+    assert TEMPLATE.stat().st_size < 600 * 1024, TEMPLATE.stat().st_size
 
 
 def test_bench_json_is_embedded_when_provided(tmp_path: Path) -> None:

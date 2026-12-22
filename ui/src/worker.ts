@@ -56,13 +56,18 @@ async function boot(wheelUrl: string): Promise<void> {
 }
 
 async function scan(name: string, bytes: ArrayBuffer): Promise<void> {
-  pyodide.FS.writeFile("/tmp/model.bin", new Uint8Array(bytes));
+  // Scan a file named with the ORIGINAL basename so the VerdictVector path (and the UI that renders
+  // its basename) show the real name, not a fixed placeholder. The File API already gives a basename;
+  // strip any stray separator and fall back if it is empty.
+  const safe = name.replace(/[\\/]/g, "_").trim() || "model.bin";
+  const fsPath = "/tmp/" + safe;
+  pyodide.FS.writeFile(fsPath, new Uint8Array(bytes));
 
   // 1. Unpack: real container kind (torch zip vs raw pickle). Keeps _data/_p in Pyodide globals.
   const container: string = await pyodide.runPythonAsync(
     "from pathlib import Path\n" +
       "from loaderlens.containers import open_torch_zip, TorchZip\n" +
-      '_p = Path("/tmp/model.bin")\n' +
+      `_p = Path(${JSON.stringify(fsPath)})\n` +
       "try:\n" +
       "    _z = open_torch_zip(_p)\n" +
       "    _data = _z.stream.data if isinstance(_z, TorchZip) else _p.read_bytes()\n" +

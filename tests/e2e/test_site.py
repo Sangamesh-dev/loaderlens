@@ -246,3 +246,24 @@ def test_browser_matches_cli_verdict(page, base_url, tmp_path):
     page.locator("#file-input").set_input_files(str(canary))
     page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
     assert f"exit code {cli_exit}" in page.inner_text("body")
+
+
+def test_sample_scan_shows_real_filename(page, base_url):
+    # Item 1: worker scans a file named with the original basename, so the header and the
+    # diagram file node both show "canary.pt", not a fixed placeholder.
+    page.goto(base_url)
+    page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    assert page.inner_text(".path") == "canary.pt"
+    assert "canary.pt" in page.inner_text(".vd-fname")
+
+
+def test_dropped_filename_with_spaces(page, base_url, tmp_path):
+    # A dropped file keeps its exact name (spaces included) through to the header and diagram node.
+    renamed = tmp_path / "x y.pkl"
+    renamed.write_bytes(_canary(tmp_path, "space-marker.txt").read_bytes())
+    page.goto(base_url)
+    page.locator("#file-input").set_input_files(str(renamed))
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    assert page.inner_text(".path") == "x y.pkl"
+    assert "x y.pkl" in page.inner_text(".vd-fname")

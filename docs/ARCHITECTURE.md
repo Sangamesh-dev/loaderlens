@@ -231,7 +231,7 @@ Protocol > 5 and the buffer opcodes stay UNANALYZABLE until an oracle test shows
 
 ### (a) One torch zip, two verdicts: T1 blocks, T2 executes
 
-The file is the BUILT STACK_GLOBAL canary from `tests/canaries.py` (`canary_reduce(..., via="STACK_GLOBAL")`), written into `archive/data.pkl` by `torch_zip()`. Here *o1* is the offset of `STACK_GLOBAL` and *o2* the offset of `REDUCE`.
+The file is the BUILT STACK_GLOBAL canary from `tests/canaries.py` (`canary_reduce(..., via="STACK_GLOBAL")`), written into `archive/data.pkl` by `torch_zip()`. Here *o0* is the offset of the first `SHORT_BINUNICODE` (byte 2), *o1* the offset of `STACK_GLOBAL` (byte 18) and *o2* the offset of `REDUCE` (byte 41).
 
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, Segoe UI, Arial, sans-serif", "fontSize": "14px", "lineColor": "#5F5E5A", "primaryTextColor": "#2C2C2A"}}}%%
@@ -248,13 +248,13 @@ sequenceDiagram
     S->>C: open_torch_zip(path)
     C-->>S: archive/data.pkl bytes, is_torchscript False
     S->>D: decode(data.pkl bytes)
-    D-->>S: PROTO, 2 x SHORT_BINUNICODE, STACK_GLOBAL at o1, ..., REDUCE at o2, STOP, stop reason STOP
+    D-->>S: PROTO, SHORT_BINUNICODE at o0, SHORT_BINUNICODE, STACK_GLOBAL at o1, ..., REDUCE at o2, STOP, stop reason STOP
     S->>V: run(ops)
     V-->>S: CallEffect builtins.open via REDUCE at o2, global at o1
     rect rgb(234, 243, 222)
     S->>P: evaluate T1, torch 2.15.0, weights_only=True
-    P-->>S: raise point o1, STACK_GLOBAL is unsupported (matrix T1)
-    Note over S,P: the effect at o2 lies after the raise point, so it never runs
+    P-->>S: raise at o0, SHORT_BINUNICODE (operand 140) is unsupported by the weights-only VM (matrix T1)
+    Note over S,P: the global at o1 and the effect at o2 both lie after the raise point o0, so neither runs
     S->>S: T1 = effect NONE, outcome BLOCKED_BY_LOADER: LOW
     end
     rect rgb(252, 235, 235)
