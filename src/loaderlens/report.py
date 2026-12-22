@@ -93,12 +93,19 @@ def to_html(
     template: str | None = None,
 ) -> str:
     """Fill the built report template with the verdict (and optional bench/SARIF) as JSON embedded
-    in a <script type="application/json"> block. Every "</" is escaped so no attacker-controlled
-    string in the data can close the script tag or inject markup; the UI renders the data only as
-    text nodes. Stdlib only; never runs the model. `template` overrides the packaged file."""
+    in a <script type="application/json"> block. Every "<", ">" and "&" in the serialized JSON is
+    escaped to \\uXXXX, so no attacker-controlled string can emit markup or push the HTML tokenizer
+    into a script-data state (e.g. "<!--<script>", which would otherwise swallow the closing tag).
+    JSON.parse restores the characters; the UI renders the data only as text nodes. Stdlib only;
+    never runs the model. `template` overrides the packaged file."""
     tpl = template if template is not None else _TEMPLATE.read_text(encoding="utf-8")
     data = {"vector": _vector(v), "bench": bench, "sarif": sarif}
-    payload = json.dumps(data, ensure_ascii=True).replace("</", "<\\/")
+    payload = (
+        json.dumps(data, ensure_ascii=True)
+        .replace("&", "\\u0026")
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
     return tpl.replace(_PLACEHOLDER, payload)
 
 
