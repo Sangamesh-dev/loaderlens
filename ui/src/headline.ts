@@ -1,6 +1,16 @@
-import type { Effect, ProfileVerdict, VerdictVector } from "./types";
+import type { Effect, Finding, ProfileVerdict, Severity, VerdictVector } from "./types";
 
 export type Tone = "danger" | "warn" | "safe" | "none";
+
+export const SEVERITIES: Severity[] = ["CLEAN", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
+
+export function severityBadge(s: Severity | null): "danger" | "unan" | "safe" {
+  return s === "CRITICAL" || s === "HIGH" ? "danger" : s === "CLEAN" || s === "LOW" ? "safe" : "unan";
+}
+
+export function calleeOf(f: Finding): string {
+  return f.name ? `${f.module}.${f.name}` : f.module;
+}
 
 export interface Headline {
   title: string;
@@ -44,6 +54,12 @@ export function headline(v: VerdictVector): Headline {
     return { title: "Could not be fully analyzed \u2014 treat as unsafe until reviewed.", tone: "warn" };
   }
   if (v.worst === "LOW") {
+    if (v.verdicts.some((p) => p.outcome === "COMPLETES")) {
+      return { title: "Some loaders refuse this file; the others run only allowlisted code.", tone: "safe" };
+    }
+    if (v.verdicts.some((p) => p.effect !== "NONE")) {
+      return { title: "Every loader checked stopped it; only allowlisted code ran first.", tone: "safe" };
+    }
     return { title: "Every loader checked blocked it before any code ran.", tone: "safe" };
   }
   return { title: "No dangerous behavior found.", tone: "safe" };

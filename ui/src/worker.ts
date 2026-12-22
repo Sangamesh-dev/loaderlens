@@ -62,6 +62,14 @@ async function scan(name: string, bytes: ArrayBuffer): Promise<void> {
   const safe = name.replace(/[\\/]/g, "_").trim() || "model.bin";
   const fsPath = "/tmp/" + safe;
   pyodide.FS.writeFile(fsPath, new Uint8Array(bytes));
+  try {
+    await analyze(name, fsPath);
+  } finally {
+    pyodide.FS.unlink(fsPath); // scans must not pile up in the worker's memory
+  }
+}
+
+async function analyze(name: string, fsPath: string): Promise<void> {
 
   // 1. Unpack: real container kind (torch zip vs raw pickle). Keeps _data/_p in Pyodide globals.
   const container: string = await pyodide.runPythonAsync(
