@@ -1,7 +1,7 @@
 """Report rendering (text/JSON/SARIF 2.1.0) for scan results. Reads a finished VerdictVector."""
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from loaderlens import __version__
@@ -28,24 +28,30 @@ _RULES = {
 
 
 MAX_LISTED = 1000  # findings a JSON/SARIF/HTML report lists for each profile
-_MAX_NAME_CHARS = 1_000_000  # and the JSON characters of their names: a file can make all long
+_MAX_NAMES = 500_000  # and the characters of their names, as escaped: a file can make all long
+_MAX_DETAIL = 1_000_000  # and of their opcode windows and chains
+
+
+def _size(value: object) -> int:
+    """Characters in the largest report, where to_html writes "<", ">" and "&" as six."""
+    text = json.dumps(value)
+    return len(text) + 5 * sum(map(text.count, "<>&"))
 
 
 def _listed(p: ProfileVerdict) -> tuple[Finding, ...]:
-    """The findings a report lists: all of them, or sinks first up to the caps. Everything else in
-    a report (verdict, counts, advice) is made from the full tuple."""
-    if len(p.findings) <= MAX_LISTED and not any(
-        len(f.module) + len(f.name) + len(f.member or "") > 100 for f in p.findings
-    ):
-        return p.findings
-    chars = 0
-    listed: list[Finding] = []
-    for f in sorted(p.findings, key=lambda f: f.cls not in _SINKS):
-        chars += len(json.dumps([f.module, f.name, f.member]))
-        if listed and (len(listed) == MAX_LISTED or chars > _MAX_NAME_CHARS):
-            return tuple(listed)
-        listed.append(f)
-    return p.findings
+    """The findings a report lists: all of them, or sinks first up to the caps. Details are left
+    out before any finding is. Everything else in a report (verdict, counts, advice) is made from
+    the full tuple."""
+    names = detail = 0
+    listed: dict[int, Finding] = {}
+    for i in sorted(range(len(p.findings)), key=lambda i: p.findings[i].cls not in _SINKS):
+        f = p.findings[i]
+        names += _size([f.module, f.name, f.member])
+        if listed and (len(listed) == MAX_LISTED or names > _MAX_NAMES):
+            return tuple(listed.values())
+        detail += _size([f.ops_window, f.resolution_chain])
+        listed[i] = f if detail <= _MAX_DETAIL else replace(f, ops_window=(), resolution_chain=())
+    return tuple(listed[i] for i in sorted(listed))
 
 
 def _more(p: ProfileVerdict, listed: int) -> str | None:

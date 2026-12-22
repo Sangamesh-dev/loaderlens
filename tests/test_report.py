@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import struct
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -168,3 +170,39 @@ def test_reports_stay_small_when_every_name_is_long(canary: Path, field: str) ->
         shown = len(d["findings"])
         assert d["finding_count"] == 5000 and shown >= 1
         assert d["more"] == f"{5000 - shown:,} more findings not shown"
+
+
+def _u(s: str) -> bytes:
+    return b"X" + struct.pack("<I", len(s.encode())) + s.encode()
+
+
+def _chain(c: str) -> bytes:
+    """Each call's result is called again: 200 findings with a long window and chain."""
+    return b"\x80\x02(" + _u(c * 120) * 10 + b"tq\x010cfoo\nb\n" + b"h\x01R" * 1100 + b"."
+
+
+def _long_names(c: str) -> bytes:
+    name = _u(c * 1000)
+    return (
+        b"\x80\x02"
+        + name
+        + b"q\x000"
+        + name
+        + b"q\x010h\x00h\x01\x93q\x020"
+        + (b"h\x02)R0" * 1100 + b"N.")
+    )
+
+
+@pytest.mark.parametrize("c", ["\x01", "\\", "<"])
+@pytest.mark.parametrize("build", [_chain, _long_names])
+def test_reports_stay_small_whatever_the_escapes(
+    tmp_path: Path, build: Callable[[str], bytes], c: str
+) -> None:
+    v = scan_path(torch_zip(tmp_path, build(c)))
+    sarif = to_sarif(v)
+    assert max(map(len, (to_json(v), sarif, to_html(v, sarif=sarif)))) < 20 * 10**6
+    docs = json.loads(to_json(v))["verdicts"]
+    assert [d["finding_count"] for d in docs] == [len(p.findings) for p in v.verdicts]
+    if build is _chain:  # the details go before any finding does
+        assert [len(d["findings"]) for d in docs] == [0, 1000, 1000, 0]
+        assert docs[1]["findings"][0]["resolution_chain"]

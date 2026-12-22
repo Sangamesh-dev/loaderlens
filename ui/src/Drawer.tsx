@@ -24,7 +24,7 @@ function Body({ vector, sel }: { vector: VerdictVector; sel: Selected }) {
   const { finding: f, verdict: v } = sel;
   const ops = f.ops_window ?? [], chain = f.resolution_chain ?? [];
   const missing = <p class="where">Opcode detail was not recorded for this finding. LoaderLens keeps
-    it for the first 200 findings of a loader, sinks first.</p>;
+    it for the first findings of a loader (200 at most), sinks first.</p>;
   return (
     <div class="drawer-body">
       <section>
@@ -77,6 +77,7 @@ function Body({ vector, sel }: { vector: VerdictVector; sel: Selected }) {
                     {hit ? verb : pillPrimary(p.effect, p.outcome, key && calleeOf(key))}</span>
                 </div>
                 <div class="where">{withOpcodeNames(p.why ?? p.notes[0] ?? "")}</div>
+                {!hit && p.more && <div class="where">{p.more}: this one may be among them.</div>}
               </li>
             );
           })}

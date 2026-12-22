@@ -42,6 +42,18 @@ describe("a report that lists only some findings", () => {
   });
 });
 
+describe("a loader whose list is cut", () => {
+  it("does not suggest that it misses the finding", () => {
+    const cut = verdict({ findings: [finding({ name: "popen" })], finding_count: 1201, more: "1,200 more findings not shown" });
+    const t8 = verdict({ key: "T8", row: "T8" });
+    const r = render(<Evidence vector={vector({ verdicts: [t8, cut] })} />);
+    fireEvent.click(r.getByRole("button", { name: "Investigate os.system" }));
+    const [first, second] = Array.from(r.container.querySelectorAll(".loaders > li"));
+    expect(first.textContent).not.toContain("not shown");
+    expect(second.textContent).toContain("1,200 more findings not shown: this one may be among them.");
+  });
+});
+
 describe("investigation drawer", () => {
   function open(v = two, name = "os.system") {
     const r = render(<Evidence vector={v} />);
