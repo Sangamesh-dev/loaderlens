@@ -33,6 +33,27 @@ describe("Evidence table", () => {
   });
 });
 
+describe("a report that lists only some findings", () => {
+  it("shows the true count and how many are left out", () => {
+    const v = vector({ verdicts: [BLOCKED, verdict({ finding_count: 205000, more: "204,999 more findings not shown" })] });
+    const { container } = render(<Evidence vector={v} />);
+    expect(container.textContent).toContain("1 of 205,000 findings");
+    expect(container.textContent).toContain("T2@2.15.0[weights_only=False]: 204,999 more findings not shown");
+  });
+});
+
+describe("a loader whose list is cut", () => {
+  it("does not suggest that it misses the finding", () => {
+    const cut = verdict({ findings: [finding({ name: "popen" })], finding_count: 1201, more: "1,200 more findings not shown" });
+    const t8 = verdict({ key: "T8", row: "T8" });
+    const r = render(<Evidence vector={vector({ verdicts: [t8, cut] })} />);
+    fireEvent.click(r.getByRole("button", { name: "Investigate os.system" }));
+    const [first, second] = Array.from(r.container.querySelectorAll(".loaders > li"));
+    expect(first.textContent).not.toContain("not shown");
+    expect(second.textContent).toContain("1,200 more findings not shown: this one may be among them.");
+  });
+});
+
 describe("investigation drawer", () => {
   function open(v = two, name = "os.system") {
     const r = render(<Evidence vector={v} />);

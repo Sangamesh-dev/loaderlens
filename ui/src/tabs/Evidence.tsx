@@ -1,7 +1,7 @@
 import { useMemo, useState } from "preact/hooks";
 import type { Severity, VerdictVector } from "../types";
 import { Drawer, type Selected } from "../Drawer";
-import { calleeOf, SEVERITIES, severityBadge, visible } from "../headline";
+import { calleeOf, findingCount, SEVERITIES, severityBadge, visible } from "../headline";
 import { Arrow } from "../Icon";
 
 interface Row {
@@ -16,6 +16,8 @@ export function Evidence({ vector }: { vector: VerdictVector }) {
     member: f.member ?? "\u2014", pos: f.pos, sel: { verdict: p, finding: f },
   }))), [vector]);
 
+  const total = vector.verdicts.reduce((n, p) => n + findingCount(p), 0);
+  const cut = vector.verdicts.filter((p) => p.more);
   const profiles = useMemo(() => Array.from(new Set(rows.map((r) => r.key))), [rows]);
   const classes = useMemo(() => Array.from(new Set(rows.map((r) => r.cls))), [rows]);
   const [query, setQuery] = useState("");
@@ -73,8 +75,9 @@ export function Evidence({ vector }: { vector: VerdictVector }) {
             {classes.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
-        <span class="pill" role="status">{view.length} of {rows.length} findings</span>
+        <span class="pill" role="status">{view.length} of {total.toLocaleString("en-US")} findings</span>
       </div>
+      {cut.length > 0 && <ul class="where">{cut.map((p) => <li key={p.key}>{p.key}: {p.more}</li>)}</ul>}
       <div class="tablewrap">
         <table class="findings">
           <thead>

@@ -15,6 +15,7 @@ export function Verdict({ vector }: { vector: VerdictVector }) {
   const file = vector.file_info ? <FileCard info={vector.file_info} /> : null;
   const danger = dangerousCalls(vector);
   const over = budgetStop(vector);
+  const atLeast = vector.verdicts.some((p) => p.more); // names may be among the findings left out
   const recs = vector.recommendations ?? [];
 
   if (vector.verdicts.length === 0) {
@@ -42,8 +43,8 @@ export function Verdict({ vector }: { vector: VerdictVector }) {
         <div class="statrow">
           <div class="stat"><span class="n">{vector.verdicts.length}</span>
             <span class="k">loaders checked</span></div>
-          <div class="stat"><span class="n">{danger.calls}</span>
-            <span class="k">{count(danger.calls, "dangerous call")}
+          <div class="stat"><span class="n">{danger.calls}{atLeast && "+"}</span>
+            <span class="k">{count(atLeast ? 2 : danger.calls, "dangerous call")}
               {danger.loaders > 0 && ` \u00b7 runs under ${danger.loaders} ${count(danger.loaders, "loader")}`}</span></div>
           <div class="stat"><span class="n">0</span>
             <span class="k">code executed during scan</span></div>

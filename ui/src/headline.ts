@@ -75,6 +75,8 @@ export function headline(v: VerdictVector): Headline {
   return { title: "No dangerous behavior found.", tone: "safe" };
 }
 
+export const findingCount = (p: ProfileVerdict): number => p.finding_count ?? p.findings.length;
+
 // Unique callables outside the allowlists, and how many loaders reach any of them. A risky verdict
 // without findings still counts as one call.
 export function dangerousCalls(v: VerdictVector): { calls: number; loaders: number } {

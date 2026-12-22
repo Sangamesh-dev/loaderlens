@@ -29,6 +29,7 @@ function checkVector(v: VerdictVector): VerdictVector {
       || !Array.isArray(p.findings) || !Array.isArray(p.notes)
       || !p.findings.every((f) => typeof f?.module === "string" && typeof f.name === "string"
         && typeof f.cls === "string")) return fail("a verdict is malformed");
+    if (p.finding_count != null && !(p.finding_count >= p.findings.length)) return fail("a count is malformed");
     if (p.findings.length > 0 && (p.effect === "NONE" || p.effect === "SAFE_ONLY")) {
       return fail("a finding contradicts its verdict");
     }

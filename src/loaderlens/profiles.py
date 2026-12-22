@@ -232,24 +232,26 @@ def _classified(
     reader = profile.storage_reader
     imports = [ResolvedCallable(e, e.module, e.name, CallableClass.UNKNOWN, None) for e in lookups]
     merged = sorted([*resolve(effects), *imports], key=lambda r: (r.effect.stream, r.effect.pos))
-    ids: dict[int, tuple[Item, ...] | None] = {}  # one wide tuple can be the id of many loads
-    for r in merged:
-        if r.effect.via in _PERSID and reader:
-            args = r.effect.const_args
-            if id(args) not in ids:
-                ids[id(args)] = _items(args)
-            try:
-                budget.spend(id_cost(ids[id(args)]))
-                accepted, certain = storage_id(ids[id(args)], reader, True, records)
-            except BudgetExceeded:  # unread, so not accepted; the calls after it are still listed
-                accepted, certain = False, None
-            cls, source = _reader(profile, accepted)
-            r = replace(r, cls=cls, source=source)
-            if certain:
-                raised = (len(out), f"{certain[0]}: {certain[1]}")
-                out.append(r)
-                break  # nothing after it runs
-        out.append(r)
+    ids: dict[int, tuple[bool, tuple[str, str] | None]] = {}  # one id can serve many loads
+    with budget.part(1, 2) as b:  # the rest is for reporting the findings
+        for r in merged:
+            if r.effect.via in _PERSID and reader:
+                args = r.effect.const_args
+                if id(args) not in ids:
+                    items = _items(args)
+                    try:
+                        b.spend(id_cost(items))
+                        ids[id(args)] = storage_id(items, reader, True, records)
+                    except BudgetExceeded:  # unread, so not accepted; later calls are still listed
+                        ids[id(args)] = (False, None)
+                accepted, certain = ids[id(args)]
+                cls, source = _reader(profile, accepted)
+                r = replace(r, cls=cls, source=source)
+                if certain:
+                    raised = (len(out), f"{certain[0]}: {certain[1]}")
+                    out.append(r)
+                    break  # nothing after it runs
+            out.append(r)
     return out, raised
 
 
