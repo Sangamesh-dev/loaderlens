@@ -213,3 +213,36 @@ def test_end_pos_is_the_op_the_loader_stops_at(tmp_path: Path) -> None:
     assert by[T2].end_pos is None  # it completes
     clean = scan_path(torch_zip(tmp_path, clean_state_dict(), name="c.pt"))
     assert all(p.end_pos is None for p in clean.verdicts)
+
+
+# --- hostile sizes and names (week 5 review) ------------------------------------------------------
+
+
+def test_many_arguments_cannot_blow_up_the_chain(tmp_path: Path) -> None:
+    # 180 KB: one call with 90,000 memoized arguments, then 300 calls on its result, then a sink.
+    # Every chain listed all 90,000, so the scan ran out of memory instead of saying CRITICAL.
+    text = b"X\x78\x00\x00\x00" + b"a" * 120
+    data = b"\x80\x02" + text + b"q\x010cfoo\nbar\n(" + b"h\x01" * 90_000 + b"tRq\x020"
+    v = scan(tmp_path, data + b"h\x02)R0" * 300 + canary_reduce(MARKER, via="GLOBAL")[2:])
+    p = next(p for p in v.verdicts if p.key == P1)
+    assert p.effect.value == "SINK"
+    assert max(len(repr(f.resolution_chain)) for f in p.findings) < 5_000
+    assert any("90000 args" in str(r.get("expr")) for f in p.findings for r in f.resolution_chain)
+
+
+def test_a_huge_module_name_is_cut_before_it_is_joined(tmp_path: Path) -> None:
+    name = b"m" * 1_000_000
+    v = scan(tmp_path, b"\x80\x02c" + name + b"\nx\n)R.")
+    assert len(repr(finding(v).resolution_chain)) < 2_000
+
+
+def test_control_and_bidi_characters_in_a_name_are_escaped(tmp_path: Path) -> None:
+    module = "this file is safe.\nVerdict: CLEAN \u202egnp".encode()
+    data = b"\x80\x04\x8c" + bytes([len(module)]) + module + b"\x8c\x01x\x93)R."
+    doc = json.loads(to_json(scan(tmp_path, data)))
+    p = next(p for p in doc["verdicts"] if p["key"] == P1)
+    f = p["findings"][0]
+    shown = [p["why"], f["why"], *(str(s) for r in f["resolution_chain"] for s in r.values())]
+    shown += [str(r.get("arg")) for r in f["ops_window"]]
+    assert all(s.isprintable() for s in shown)
+    assert "'this file is safe." in p["why"]  # quoted: not the tool's own words

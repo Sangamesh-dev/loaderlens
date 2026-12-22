@@ -7,7 +7,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from loaderlens.evidence import cut
+from loaderlens.evidence import cut, dotted
 from loaderlens.verdict import Effect, Finding, Outcome, ProfileVerdict, VerdictVector
 
 DATA = Path(__file__).with_name("data") / "recommendations.toml"
@@ -48,10 +48,15 @@ def recommendations(v: VerdictVector) -> list[dict[str, Any]]:
     ]
 
 
-def why(p: ProfileVerdict) -> str:
-    """One sentence for a (profile, verdict), from its fields."""
+def why(p: ProfileVerdict, path: str = "") -> str:
+    """One sentence for a (profile, verdict), from its fields. `path` is left out of the reason: it
+    would push the reason itself past the cut, and copy a local path into the sentence."""
     who = f"{p.row} ({p.version}, {p.mode})"
-    note = f": {cut(p.notes[0])}" if p.notes else "."
+    reasons = (n for n in p.notes if not n.startswith(("retry (", "other branch: ")))
+    reason = next(reasons, "")
+    if path:
+        reason = reason.replace(f"{path}: ", "")
+    note = f": {cut(reason)}" if reason else "."
     at = f" at byte {p.end_pos}" if p.end_pos is not None else ""
     if p.effect in (Effect.SINK, Effect.UNKNOWN_CALLABLE):
         f = next(
@@ -91,4 +96,4 @@ def why_finding(f: Finding) -> str:
 
 
 def _name(f: Finding) -> str:
-    return cut(f"{f.module}.{f.name}" if f.name else f.module)
+    return dotted(f.module, f.name)

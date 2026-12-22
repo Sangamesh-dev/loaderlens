@@ -133,3 +133,14 @@ describe("landing", () => {
     expect(getByText("Drop a model file here")).toBeTruthy();
   });
 });
+
+it("a reused worker that goes silent on the second scan also fails", async () => {
+  const { w, getByText, getByRole } = await scanning();
+  w.emit(result(JSON.stringify(vector())));
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+  fireEvent.click(getByRole("button", { name: "Scan another file" }));
+  await act(async () => { fireEvent.click(getByText(/Malicious canary/)); await vi.advanceTimersByTimeAsync(0); });
+  expect(w.sent.length).toBe(2);
+  await act(async () => { await vi.advanceTimersByTimeAsync(5 * 60_000 + 1); });
+  expect(getByRole("alert").textContent).toContain(FAILED);
+});

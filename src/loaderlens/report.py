@@ -72,7 +72,7 @@ def _vector(v: VerdictVector) -> dict[str, object]:
                 "findings": [asdict(f) | {"why": why_finding(f)} for f in p.findings],
                 "notes": list(p.notes),
                 "end_pos": p.end_pos,
-                "why": why(p),
+                "why": why(p, v.path),
             }
             for p in v.verdicts
         ],

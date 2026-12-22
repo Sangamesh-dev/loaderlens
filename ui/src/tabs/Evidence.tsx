@@ -1,7 +1,7 @@
 import { useMemo, useState } from "preact/hooks";
 import type { Severity, VerdictVector } from "../types";
 import { Drawer, type Selected } from "../Drawer";
-import { calleeOf, SEVERITIES, severityBadge } from "../headline";
+import { calleeOf, SEVERITIES, severityBadge, visible } from "../headline";
 import { Arrow } from "../Icon";
 
 interface Row {
@@ -12,7 +12,7 @@ type SortKey = Exclude<keyof Row, "sel">;
 
 export function Evidence({ vector }: { vector: VerdictVector }) {
   const rows: Row[] = useMemo(() => vector.verdicts.flatMap((p) => p.findings.map((f) => ({
-    key: p.key, severity: p.severity, module: f.module, name: f.name, cls: f.cls, via: f.via,
+    key: p.key, severity: p.severity, module: visible(f.module), name: visible(f.name), cls: f.cls, via: f.via,
     member: f.member ?? "\u2014", pos: f.pos, sel: { verdict: p, finding: f },
   }))), [vector]);
 
@@ -40,7 +40,9 @@ export function Evidence({ vector }: { vector: VerdictVector }) {
   if (rows.length === 0)
     return (
       <div class="card">
-        <p class="empty">No findings: no non-allowlisted call was reached by any loader profile.</p>
+        <p class="empty">{vector.verdicts.some((p) => p.outcome === "UNANALYZABLE")
+          ? "No call was recorded, but LoaderLens could not fully analyse this file. Treat it as unsafe."
+          : "No findings: no non-allowlisted call was reached by any loader profile."}</p>
       </div>
     );
 

@@ -43,6 +43,7 @@ UNKNOWN = pv(Effect.UNKNOWN_CALLABLE, Outcome.COMPLETES)
 WO_BLOCKS = pv(Effect.NONE, Outcome.BLOCKED_BY_LOADER, "weights_only=True")
 WO_SINK = pv(Effect.SINK, Outcome.COMPLETES, "weights_only=True")
 WO_UNAN = pv(Effect.NONE, Outcome.UNANALYZABLE, "weights_only=True")
+WO_RUNS = pv(Effect.SAFE_ONLY, Outcome.COMPLETES, "weights_only=True")
 CLEAN = pv(Effect.SAFE_ONLY, Outcome.COMPLETES)
 UNAN = pv(Effect.NONE, Outcome.UNANALYZABLE)
 
@@ -55,6 +56,8 @@ UNAN = pv(Effect.NONE, Outcome.UNANALYZABLE)
         ((SINK,), ["untrusted-code", "safetensors"]),  # nothing shows weights_only=True blocks it
         ((SINK, WO_BLOCKS, WO_SINK), ["untrusted-code", "safetensors"]),
         ((SINK, WO_BLOCKS, WO_UNAN), ["untrusted-code", "unanalyzable", "safetensors"]),
+        # one weights_only=True loader refuses, another version runs the call
+        ((UNKNOWN, WO_BLOCKS, WO_RUNS), ["untrusted-code", "safetensors"]),
         ((UNAN,), ["unanalyzable", "safetensors"]),
         ((CLEAN, WO_BLOCKS), ["safetensors"]),
         ((CLEAN,), ["safetensors"]),
@@ -216,3 +219,19 @@ def test_a_refused_container_is_told_not_to_load(tmp_path: Path) -> None:
     assert recommendations(v)[0]["id"] == "unanalyzable"
     clean = scan_path(torch_zip(tmp_path, clean_state_dict(), name="c.pt"))
     assert [r["id"] for r in recommendations(clean)] == ["safetensors"]
+
+
+def test_why_gives_the_error_not_the_retry_note() -> None:
+    notes = ("retry (pass 1 may raise one of TypeError)", "ValueError: boom", "other branch: x")
+    text = why(pv(Effect.SINK, Outcome.RAISES_AFTER_EFFECTS, notes=notes, findings=(finding(),)))
+    assert text.endswith("before the load fails: ValueError: boom")
+    text = why(pv(Effect.NONE, Outcome.UNANALYZABLE, notes=notes[:1]))
+    assert text.endswith("not reported as clean.")
+
+
+def test_why_leaves_out_the_local_path_and_keeps_the_reason(tmp_path: Path) -> None:
+    path = tmp_path / "corrupt.pt"
+    path.write_bytes(b"PK\x03\x04garbage")
+    whys = [p["why"] for p in json.loads(to_json(scan_path(path)))["verdicts"]]
+    assert whys and not any(tmp_path.name in w for w in whys)
+    assert any("unreadable zip" in w for w in whys)

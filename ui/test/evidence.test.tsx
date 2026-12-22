@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { fireEvent, render, within } from "@testing-library/preact";
+import { VerdictDiagram } from "../src/VerdictDiagram";
 import { Evidence } from "../src/tabs/Evidence";
 import { BLOCKED, finding, PAYLOAD, polyfillDialog as polyfill, vector, verdict } from "./fixtures";
 
@@ -82,5 +83,31 @@ describe("investigation drawer", () => {
     expect(d.querySelector(".ops")?.textContent).toContain(PAYLOAD);
     expect(d.querySelector(".chain")?.textContent).toContain(PAYLOAD);
     expect(container.querySelector("img, script")).toBeNull();
+  });
+});
+
+describe("what is named and what is said", () => {
+  const f1 = finding({ module: "foo", name: "bar", cls: "unknown", pos: 3 });
+  it("a loader is described by its sink, not by its first finding", () => {
+    const other = verdict({ key: "P1@3", row: "P1", findings: [f1, finding({ pos: 99 })] });
+    const v = vector({ verdicts: [verdict(), other] });
+    const { container, getAllByRole } = render(<Evidence vector={v} />);
+    fireEvent.click(getAllByRole("button", { name: "Investigate os.system" })[0]);
+    expect(container.querySelector(".loaders")?.textContent).not.toContain("foo.bar");
+    const d = render(<VerdictDiagram vector={vector({ verdicts: [other] })} />).container;
+    expect(d.querySelector(".pill-primary")?.textContent).toBe("Runs os.system");
+    expect(d.querySelector(".vd-where")?.textContent).toContain("byte 99");
+  });
+  it("control and bidi characters in a name are shown as escapes", () => {
+    const f = finding({ module: "safe\u202egnp", name: "x\ny" });
+    const { container } = render(<Evidence vector={vector({ verdicts: [verdict({ findings: [f], why: "" })] })} />);
+    fireEvent.click(container.querySelector("tbody button")!);
+    expect(container.innerHTML).not.toContain("\u202e");
+    expect(container.querySelector("h2")?.textContent).toBe("safe\\u{202e}gnp.x\\u{a}y");
+  });
+  it("no findings on an unanalyzable file does not read as reassurance", () => {
+    const p = verdict({ effect: "NONE", outcome: "UNANALYZABLE", severity: "MEDIUM", findings: [] });
+    const { container } = render(<Evidence vector={vector({ worst: "MEDIUM", verdicts: [p] })} />);
+    expect(container.textContent).toContain("could not fully analyse");
   });
 });

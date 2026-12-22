@@ -7,15 +7,31 @@ const OUTCOMES: Outcome[] = ["COMPLETES", "RAISES_AFTER_EFFECTS", "BLOCKED_BY_LO
 // Parse the scanner's vector and throw unless it is one, and unless its severities are at least
 // what its own (effect, outcome) pairs mean: a damaged result must read as a failed scan.
 export function parseVector(raw: string): VerdictVector {
-  const v = JSON.parse(raw) as VerdictVector;
+  return checkVector(JSON.parse(raw) as VerdictVector);
+}
+
+function checkVector(v: VerdictVector): VerdictVector {
   const fail = (what: string) => { throw new Error(`invalid scan result: ${what}`); };
   if (!v || !Array.isArray(v.verdicts) || !Array.isArray(v.not_applicable) || typeof v.path !== "string") {
     return fail("not a verdict vector");
   }
+  if (v.verdicts.length + v.not_applicable.length === 0) return fail("it names no loader");
+  const { file_info: file, recommendations: recs } = v;
+  if (file && !(Array.isArray(file.streams) && Array.isArray(file.unsupported_ops) && typeof file.sha256 === "string"
+    && typeof file.size === "number" && typeof file.opcode_count === "number"
+    && typeof file.callable_count === "number")) return fail("file_info is malformed");
+  if (recs && !(Array.isArray(recs) && recs.every((r) => Array.isArray(r?.sources)))) {
+    return fail("recommendations are malformed");
+  }
   let worst = -1;
   for (const p of v.verdicts) {
     if (!EFFECTS.includes(p.effect) || !OUTCOMES.includes(p.outcome) || !SEVERITIES.includes(p.severity)
-      || !Array.isArray(p.findings) || !Array.isArray(p.notes)) return fail("a verdict is malformed");
+      || !Array.isArray(p.findings) || !Array.isArray(p.notes)
+      || !p.findings.every((f) => typeof f?.module === "string" && typeof f.name === "string"
+        && typeof f.cls === "string")) return fail("a verdict is malformed");
+    if (p.findings.length > 0 && (p.effect === "NONE" || p.effect === "SAFE_ONLY")) {
+      return fail("a finding contradicts its verdict");
+    }
     const floor = p.effect === "SINK" ? "CRITICAL" : p.effect === "UNKNOWN_CALLABLE" ? "HIGH"
       : p.outcome === "UNANALYZABLE" ? "MEDIUM" : p.outcome === "COMPLETES" ? "CLEAN" : "LOW";
     if (p.severity !== floor) return fail("a severity does not match its verdict");
@@ -38,14 +54,14 @@ export function loadData(doc: Document = document): LoadResult {
     const parsed = JSON.parse(raw) as Partial<ReportData>;
     if (parsed && typeof parsed === "object" && parsed.vector) {
       const data: ReportData = {
-        vector: parsed.vector,
+        vector: checkVector(parsed.vector),
         bench: parsed.bench ?? null,
         sarif: parsed.sarif ?? null,
       };
       return { status: "ok", data };
     }
   } catch {
-    // missing, placeholder, or malformed JSON
+    // missing, placeholder, malformed JSON, or a vector that contradicts itself
   }
   return { status: "error" };
 }

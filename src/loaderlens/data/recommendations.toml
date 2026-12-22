@@ -24,6 +24,7 @@ when = [
 ]
 unless = [
   { effect = ["SINK", "UNKNOWN_CALLABLE"], mode = ["weights_only=True"] },
+  { outcome = ["COMPLETES"], mode = ["weights_only=True"] }, # another version loads it
   { outcome = ["UNANALYZABLE"], mode = ["weights_only=True"] },
 ]
 # "Starting in version 2.6, torch.load will use weights_only=True if the pickle_module argument is

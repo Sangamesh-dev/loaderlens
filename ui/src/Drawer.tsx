@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import type { Finding, OpRow, ProfileVerdict, VerdictVector } from "./types";
-import { calleeOf, severityBadge } from "./headline";
+import { calleeOf, keyFinding, severityBadge } from "./headline";
 import { pillPrimary, withOpcodeNames } from "./pills";
 import { Cross } from "./Icon";
 
@@ -68,13 +68,13 @@ function Body({ vector, sel }: { vector: VerdictVector; sel: Selected }) {
           {vector.verdicts.map((p) => {
             const hit = p.findings.some((x) => same(x, f));
             const verb = f.via === "GLOBAL" ? "Imports it" : "Runs it";
-            const callee = p.findings[0] && calleeOf(p.findings[0]);
+            const key = keyFinding(p);
             return (
               <li key={p.key}>
                 <div class="loader-head">
                   <span class="mono">{p.row}@{p.version} {p.mode}</span>
                   <span class={`badge ${hit ? "danger" : severityBadge(p.severity)}`}>
-                    {hit ? verb : pillPrimary(p.effect, p.outcome, callee)}</span>
+                    {hit ? verb : pillPrimary(p.effect, p.outcome, key && calleeOf(key))}</span>
                 </div>
                 <div class="where">{withOpcodeNames(p.why ?? p.notes[0] ?? "")}</div>
               </li>

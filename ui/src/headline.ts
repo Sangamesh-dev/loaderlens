@@ -8,8 +8,18 @@ export function severityBadge(s: Severity | null): "danger" | "unan" | "safe" {
   return s === "CRITICAL" || s === "HIGH" ? "danger" : s === "CLEAN" || s === "LOW" ? "safe" : "unan";
 }
 
+// Control, bidi and other invisible characters could disguise a name or reorder the text around it.
+export function visible(s: string): string {
+  return s.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
+}
+
 export function calleeOf(f: Finding): string {
-  return f.name ? `${f.module}.${f.name}` : f.module;
+  return visible(f.name ? `${f.module}.${f.name}` : f.module);
+}
+
+// The finding that speaks for a loader: its first sink or gadget, as recommend.why() picks it.
+export function keyFinding(p: ProfileVerdict): Finding | undefined {
+  return p.findings.find((f) => f.cls === "direct_sink" || f.cls === "known_gadget") ?? p.findings[0];
 }
 
 export interface Headline {

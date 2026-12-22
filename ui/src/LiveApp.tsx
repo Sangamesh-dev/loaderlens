@@ -76,7 +76,7 @@ export function LiveApp() {
   const worker = useRef<Worker | null>(null);
   const bench = useRef<Bench | null>(null);
   const wheel = useRef<string | null>(null);
-  const start = useRef<() => Worker>(() => { throw new Error("not mounted"); });
+  const send = useRef<(m: ToWorker) => void>(() => undefined);
   const watchdog = useRef<number | undefined>(undefined);
   const pending = useRef<{ sample: boolean; tab: TabId; chip?: Chip }>({ sample: false, tab: "verdict" });
   // Pacing state: real event data, the finished report (once it arrives), and the display cursor.
@@ -121,11 +121,13 @@ export function LiveApp() {
       worker.current = null;
       setStatus({ k: "failed", detail });
     };
-    const onMessage = (m: FromWorker) => {
+    const watch = () => {
       clearTimeout(watchdog.current);
-      if (m.type !== "result") {
-        watchdog.current = self.setTimeout(() => fail("the scanner stopped responding"), WATCHDOG);
-      }
+      watchdog.current = self.setTimeout(() => fail("the scanner stopped responding"), WATCHDOG);
+    };
+    const onMessage = (m: FromWorker) => {
+      if (m.type === "result") clearTimeout(watchdog.current);
+      else watch();
       if (m.type === "booting") {
         setStatus({ k: "booting", msg: m.msg, chip: pending.current.chip });
       } else if (m.type === "stage") {
@@ -143,7 +145,7 @@ export function LiveApp() {
         if (scan.current.idx >= STAGES.length) toReportIfReady(); // ticker already caught up
       } else if (m.type === "error") fail(m.message);
     };
-    start.current = () => {
+    const start = () => {
       const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
       w.onmessage = (e: MessageEvent<FromWorker>) => {
         try {
@@ -154,8 +156,12 @@ export function LiveApp() {
       };
       w.onerror = (e) => fail(e.message || "the scanner crashed");
       w.onmessageerror = () => fail("the scanner sent an unreadable result");
-      watchdog.current = self.setTimeout(() => fail("the scanner did not start"), WATCHDOG);
       return w;
+    };
+    send.current = (m) => {
+      worker.current ??= start();
+      watch(); // on every scan: a reused worker can go silent too
+      worker.current.postMessage(m, [m.bytes]);
     };
     return () => {
       clearTimeout(scan.current.timer);
@@ -179,8 +185,7 @@ export function LiveApp() {
     scan.current = { data: {}, start: Date.now(), idx: 0, started: false };
     setStatus({ k: "scanning", chip, stageIdx: 0, counter: "Starting scan" });
     const msg: ToWorker = { type: "scan", name, bytes, wheelUrl: wheel.current };
-    worker.current ??= start.current();
-    worker.current.postMessage(msg, [bytes]);
+    send.current(msg);
   }
 
   function reject(message: string) {

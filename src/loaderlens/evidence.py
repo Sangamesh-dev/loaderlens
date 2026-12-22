@@ -15,6 +15,7 @@ MAX_STEPS = 20
 # calls would give a report of hundreds of MB; raise it if a real model ever needs more
 MAX_DETAILED = 200
 _TEXT = 120  # characters of one operand
+MAX_ARGS = 10  # arguments shown for one call: a small file can pass 90,000
 
 Row = dict[str, object]
 
@@ -24,7 +25,7 @@ def _short(value: object) -> str:
     if value is None:
         return ""
     if isinstance(value, tuple):  # GLOBAL, INST: (module, name)
-        return " ".join(v if v.isprintable() else repr(v) for v in map(cut, map(str, value)))
+        return " ".join(map(cut, value))
     if isinstance(value, str | bytes):
         head = repr(value[:_TEXT])
         return head if len(value) <= _TEXT else f"{head}... ({len(value)} chars)"
@@ -34,7 +35,15 @@ def _short(value: object) -> str:
 
 
 def cut(text: str) -> str:
-    return text if len(text) <= _TEXT else f"{text[:_TEXT]}... ({len(text)} chars)"
+    """At most _TEXT characters, escaped if any is a control, bidi or other unprintable one."""
+    head = text[:_TEXT] if text[:_TEXT].isprintable() else repr(text[:_TEXT])
+    return head if len(text) <= _TEXT else f"{head}... ({len(text)} chars)"
+
+
+def dotted(*parts: str) -> str:
+    """A name from the file. Each part is cut before joining (it can be megabytes) and quoted when
+    it holds a space, so that prose used as a module name does not read as the report's own."""
+    return ".".join(repr(p) if " " in p[:_TEXT] and len(p) <= _TEXT else cut(p) for p in parts if p)
 
 
 def _producer(c: ResolvedCallable) -> ResolvedCallable:
@@ -84,15 +93,17 @@ def _args(c: ResolvedCallable, number: dict[int, int]) -> str:
     if c.effect.const_args is None:
         return "..."
     out = []
-    for a in c.effect.const_args:
+    for a in c.effect.const_args[:MAX_ARGS]:
         if isinstance(a, GlobalRef):
-            out.append(cut(f"{a.module}.{a.name}"))
+            out.append(dotted(a.module, a.name))
         elif isinstance(a, CallResult):
             parent = next((p for p in c.parents if p.index == a.effect_id), None)
             step = number.get(id(parent))
             out.append(f"<step {step}>" if step else "<earlier call>")
         else:
             out.append(_short(a) or "None")
+    if (n := len(c.effect.const_args)) > MAX_ARGS:
+        out.append(f"... ({n} args)")
     return ", ".join(out)
 
 
@@ -112,16 +123,16 @@ def resolution_chain(result: DecodeResult, c: ResolvedCallable) -> tuple[Row, ..
     if len(walk) > MAX_STEPS:
         rows.append({"skipped": len(walk) - MAX_STEPS})
     for r in kept:
-        name = f"{r.module}.{r.name}" if r.name else r.module
+        name = dotted(r.module, r.name)
         row: Row = {"cls": r.cls.value, "source": r.source, "pos": r.effect.pos, "result": None}
         if r is c:
             named = _named(result, c)
             if named != (r.module, r.name) and not named[0].startswith("<"):
-                rows.append({"expr": cut(".".join(named)), **row, "result": cut(name)})
-            rows.append({"expr": cut(name), **row})
+                rows.append({"expr": dotted(*named), **row, "result": name})
+            rows.append({"expr": name, **row})
         else:
-            folded = cut(".".join(filter(None, r.result))) if r.result else None
-            rows.append({"expr": f"{cut(name)}({_args(r, number)})", **row, "result": folded})
+            folded = dotted(*filter(None, r.result)) if r.result else None
+            rows.append({"expr": f"{name}({_args(r, number)})", **row, "result": folded})
     return tuple(rows)
 
 
