@@ -1,12 +1,14 @@
 """Every place that quotes the benchmark must quote bench/results.json as it is now."""
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "bench"))
 RESULTS: dict[str, Any] = json.loads((ROOT / "bench/results.json").read_text(encoding="utf-8"))
 OURS = RESULTS["metrics"]["loaderlens"]
 MAL, BEN = OURS["malicious_total"], OURS["benign_total"]
