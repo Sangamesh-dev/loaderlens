@@ -8,12 +8,13 @@ recorder oracle in tests/test_vm_oracle.py.
 
 import pickletools
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
 from loaderlens import literals
-from loaderlens.decoder import DecodeResult, Op, StopReason
+from loaderlens.budget import Budget, BudgetExceeded
+from loaderlens.decoder import DecodeResult, Op, StopReason, number_cost
 
 Flavour = Literal["c_pickle", "py_unpickler"]
 Via = Literal[
@@ -77,6 +78,8 @@ class Container:  # mutable and shared by identity, like the real list/dict the 
     items: list["Value"] = field(default_factory=list)  # tuple items; dict/set/frozenset keys
     hot: list["Value"] = field(default_factory=list)  # the keys that can run code in a compare
     has_obj: bool = False  # a tuple/frozenset holding an object: hashing or comparing runs code
+    # _const_args of a tuple, kept: one wide tuple can be the arguments of thousands of calls
+    const_args: "tuple[object, ...] | None | Literal[False]" = False
 
 
 Value = Const | GlobalRef | CallResult | Container
@@ -152,7 +155,9 @@ def _const_args(args: "Value | list[Value]") -> tuple[object, ...] | None:
     if isinstance(args, Container):
         if args.kind != "tuple" or len(args.items) != args.size:
             return None
-        args = args.items
+        if args.const_args is False:
+            args.const_args = _const_args(args.items)
+        return args.const_args
     if not isinstance(args, list):
         return None
     out: list[object] = []
@@ -170,13 +175,11 @@ def _is_object(v: Value) -> bool:  # anything the stream can't tell the type of
     return isinstance(v, GlobalRef | CallResult)
 
 
-def _objects(v: Value) -> Iterator[Value]:
-    """The objects inside v that hashing or comparing it can reach (tuple and frozenset items)."""
-    if _is_object(v):
-        yield v
-    elif isinstance(v, Container) and v.kind in ("tuple", "frozenset"):
-        for x in v.items:
-            yield from _objects(x)
+def _bulk(value: object) -> int:
+    """Extra budget steps for comparing a constant: an operand can be megabytes."""
+    if isinstance(value, str | bytes | bytearray):
+        return len(value) >> 12
+    return value.bit_length() >> 15 if isinstance(value, int) else 0
 
 
 def _code(v: Value) -> bool:
@@ -194,8 +197,9 @@ def _empty(v: Value) -> bool | None:
 
 
 class _Machine:
-    def __init__(self, flavour: Flavour, limits: Limits, pass_no: int) -> None:
+    def __init__(self, flavour: Flavour, limits: Limits, pass_no: int, budget: Budget) -> None:
         self.flavour, self.limits, self.pass_no = flavour, limits, pass_no
+        self.budget = budget
         self.effects: list[CallEffect] = []
         self.compares = 0
         self.globals: list[GlobalRef] = []
@@ -240,9 +244,23 @@ class _Machine:
         return Container(kind, len(items), depth)  # type: ignore[arg-type]
 
     def _work(self) -> None:
+        self.budget.spend()
         self.compares += 1
         if self.compares > self.limits.max_compares:
             raise _Halt(StopReason.LIMIT_EXCEEDED, self.op.pos, "max_compares")
+
+    def _objects(self, v: Value) -> list[Value]:
+        """The objects inside v that hashing or comparing it can reach (tuple and frozenset
+        items), in order. The same tuple is visited each time it occurs, as CPython does."""
+        out, todo = [], [v]
+        while todo:
+            x = todo.pop()
+            if _is_object(x):
+                out.append(x)
+            elif isinstance(x, Container) and x.kind in ("tuple", "frozenset"):
+                self.budget.spend(1 + len(x.items))
+                todo.extend(reversed(x.items))
+        return out
 
     def _hash(self, v: Value) -> None:
         """hash(v) as CPython computes it: objects run __hash__, unhashable values raise."""
@@ -253,6 +271,7 @@ class _Machine:
                 self.effect(_label(x), "HASH")
             elif isinstance(x, Container):
                 if x.kind == "tuple":
+                    self.budget.spend(1 + len(x.items))
                     todo.extend(reversed(x.items))  # a tuple hashes its items in order
                 elif x.kind != "frozenset":  # a frozenset reuses its items' stored hashes
                     raise self._malformed(f"unhashable type: {x.kind}")
@@ -275,10 +294,12 @@ class _Machine:
                         self.effect(_label(o), "EQ")
                 decided_by_object = True
             elif isinstance(x, Const) and isinstance(y, Const):
+                self.budget.spend(_bulk(x.value))
                 if x.value != y.value:
                     return False
             elif isinstance(x, Container) and isinstance(y, Container) and x.kind == y.kind:
                 if x.kind == "tuple":
+                    self.budget.spend(len(x.items))
                     pairs.extend(reversed(list(zip(x.items, y.items, strict=False))))
                     lengths_differ |= len(x.items) != len(y.items)
                 elif x.has_obj or y.has_obj:  # frozenset == frozenset: a subset check
@@ -381,7 +402,7 @@ class _Machine:
                 self.effect(_label(target), via)
             if via != "APPEND" and via != "APPENDS":  # a real set or dict hashes its keys
                 for key in items[0 : len(items) - 1 : 2] if pairs else items:
-                    objs = list(_objects(key))
+                    objs = self._objects(key)
                     for o in objs:
                         self.effect(_label(o), "HASH")
                     for o in objs:  # the target's unknown keys may collide with it
@@ -426,9 +447,12 @@ class _Machine:
         for op in ops:
             self.op = op
             try:
+                self.budget.spend()
                 self.step(op, result.size)
             except _Halt as h:
                 return h.reason, h.pos, str(h)
+            except BudgetExceeded as e:
+                return StopReason.BUDGET, op.pos, str(e)
         return stop
 
     def _decoder_stop(self, result: DecodeResult, ops: list[Op]) -> tuple[StopReason, int, str]:
@@ -460,16 +484,19 @@ class _Machine:
                     "op crosses a frame end: py raises, C over a file loses bytes"
                 )
         if name in ("INT", "LONG", "FLOAT"):
+            self.budget.spend(number_cost(len(op.raw)))
             try:
                 self.push(Const(literals.parse(name, op.raw, self.flavour)))
             except literals.PlatformDependent as e:
                 raise self._unmodelled(str(e)) from None
             except (ValueError, OverflowError) as e:
-                raise self._malformed(f"{name} {op.raw!r}: {self.flavour} raises {e}") from None
+                raise self._malformed(
+                    f"{name} {op.raw[:100]!r}: {self.flavour} raises {e}"
+                ) from None
         elif name in _CONSTS:
             self.push(Const(op.arg))
         elif name in _STRINGS:
-            if any(ord(ch) > 0x7F for ch in str(op.arg)):
+            if not str(op.arg).isascii():
                 raise self._unmodelled("non-ASCII STRING operand: depends on the loader's encoding")
             self.push(Const(op.arg))
         elif name in _FIXED:
@@ -620,6 +647,7 @@ class _Machine:
         if _is_object(target):
             self.effect(_label(target), "BUILD")  # __setstate__, or setattr on the object
             parts = state.items if isinstance(state, Container) and state.kind == "tuple" else []
+            self.budget.spend(len(parts))
             if self.flavour == "py_unpickler":  # no __setstate__: `if state:`, state.items()
                 for x in parts if len(parts) == 2 else [state]:
                     if _is_object(x):
@@ -650,11 +678,16 @@ class _Machine:
 
 
 def run_streams(
-    results: Sequence[DecodeResult], flavour: Flavour, limits: Limits, *, pass_no: int = 1
+    results: Sequence[DecodeResult],
+    flavour: Flavour,
+    limits: Limits,
+    *,
+    pass_no: int = 1,
+    budget: Budget | None = None,
 ) -> VMResult:
     """Run each stream with a fresh stack and memo, in order. The first stop ends the run:
     later ops and streams never execute. Effects and globals before it are kept."""
-    m = _Machine(flavour, limits, pass_no)
+    m = _Machine(flavour, limits, pass_no, budget or Budget())
     for index, result in enumerate(results):
         stopped = m.run_stream(result, index)
         if stopped:

@@ -16,6 +16,7 @@ python -m venv .venv
 .venv\Scripts\loaderlens scan model.pt                 # text: one row per loader profile
 .venv\Scripts\loaderlens scan model.pt --json          # the full verdict vector
 .venv\Scripts\loaderlens scan model.pt --sarif out.sarif --profiles T1,T8
+.venv\Scripts\loaderlens scan model.pt --budget 50000000  # more analysis steps for a huge model
 ```
 
 The output is one verdict per loader profile, not one per file. Below is the real output for `canary.pt`, a benign test canary built by `tests/canaries.py`. It is a torch zip whose `data.pkl` reaches `builtins.open` through STACK_GLOBAL, to append to a marker file. Scanning it ran nothing, and the marker was never created.

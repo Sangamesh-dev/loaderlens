@@ -1,9 +1,10 @@
 """Command-line interface (argument parsing and dispatch).
 
-loaderlens scan <file> [--json] [--sarif out.sarif] [--profiles T1,T2,...]
+loaderlens scan <file> [--json] [--sarif out.sarif] [--profiles T1,T2,...] [--budget STEPS]
 
 Exit codes (PLAN Task 8), checked in this order: 3 no profile applies; 1 any SINK or
-UNKNOWN_CALLABLE effect; 2 any UNANALYZABLE outcome, or the file cannot be read; else 0."""
+UNKNOWN_CALLABLE effect; 2 any UNANALYZABLE outcome, or the file cannot be read or the scan failed;
+else 0."""
 
 import argparse
 import json
@@ -11,6 +12,7 @@ import sys
 from pathlib import Path
 
 from loaderlens import __version__
+from loaderlens.budget import DEFAULT_BUDGET
 from loaderlens.report import to_html, to_json, to_sarif, to_text
 from loaderlens.scan import scan_path, select
 from loaderlens.verdict import Effect, Outcome, VerdictVector
@@ -24,6 +26,12 @@ def exit_code(v: VerdictVector) -> int:
     if any(p.outcome is Outcome.UNANALYZABLE for p in v.verdicts):
         return 2
     return 0
+
+
+def _steps(text: str) -> int:
+    if (n := int(text)) < 1:
+        raise ValueError
+    return n
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +49,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     scan.add_argument("--profiles", help="comma-separated profile keys or row ids (e.g. T1,T8)")
     scan.add_argument(
+        "--budget",
+        type=_steps,
+        default=DEFAULT_BUDGET,
+        metavar="STEPS",
+        help="analysis steps before a loader is reported UNANALYZABLE (default: %(default)s)",
+    )
+    scan.add_argument(
         "--ablation",
         action="store_true",
         help="one generic c_pickle profile, no fallback/per-loader raises (Task 9 baseline)",
@@ -56,9 +71,12 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as e:
             parser.error(str(e))  # exits 2
     try:
-        v = scan_path(args.file, keys=keys, ablation=args.ablation)
+        v = scan_path(args.file, keys=keys, ablation=args.ablation, budget=args.budget)
     except OSError as e:
         print(f"loaderlens: cannot read {args.file}: {e.strerror or e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # noqa: BLE001 -- e.g. MemoryError: exit 1 would read as "sink found"
+        print(f"loaderlens: scan failed, treat as UNANALYZABLE: {e!r}", file=sys.stderr)
         return 2
     try:
         if args.sarif:  # the machine output CI uploads: write it before printing text can fail

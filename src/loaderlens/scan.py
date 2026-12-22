@@ -2,11 +2,13 @@
 per stream bytes) -> resolver -> evaluate() -> VerdictVector. Nothing in the file is executed."""
 
 import hashlib
+import io
 import tarfile
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
+from loaderlens.budget import DEFAULT_BUDGET, Budget
 from loaderlens.containers import (
     MAX_MEMBER_BYTES,
     ContainerError,
@@ -93,6 +95,38 @@ def _file_info(
     )
 
 
+_TAR_HEAD = 256 * 1024
+
+
+class _FirstHeader(tarfile.TarInfo):
+    """Only the 512-byte block: tarfile reads a PAX header whole, and a small compressed file can
+    claim gigabytes for it."""
+
+    @classmethod
+    def fromtarfile(cls, tar: tarfile.TarFile) -> "_FirstHeader":
+        assert tar.fileobj is not None
+        block = tar.fileobj.read(tarfile.BLOCKSIZE)
+        return cls.frombuf(block, tar.encoding or "utf-8", tar.errors or "strict")
+
+
+def _is_tar(path: Path) -> bool:
+    """tarfile.is_tarfile on the first _TAR_HEAD bytes, reading one header: a compressed file can
+    make tarfile decompress without end. torch itself opens only an uncompressed tar (matrix T4),
+    whose header is in the first 512 bytes, so nothing torch would load is missed."""
+    with path.open("rb") as f:
+        head = io.BytesIO(f.read(_TAR_HEAD))
+    try:
+        with tarfile.open(fileobj=head, tarinfo=_FirstHeader):
+            return True
+    except (tarfile.TarError, EOFError):
+        return False
+
+
+def _is_pickle(r: DecodeResult) -> bool:
+    """Has a complete opcode, or the budget ran out before that was known."""
+    return bool(r.ops) or r.stop_reason is StopReason.BUDGET
+
+
 def _verdict(p: LoaderProfile, effect: Effect, outcome: Outcome, note: str) -> ProfileVerdict:
     return ProfileVerdict(p.key, p.row, p.version, p.mode, effect, outcome, (note,))
 
@@ -115,9 +149,11 @@ def scan_path(
     keys: Sequence[str] | None = None,
     max_raw_bytes: int = MAX_RAW_BYTES,
     ablation: bool = False,
+    budget: int = DEFAULT_BUDGET,
 ) -> VerdictVector:
-    """Raises OSError when the file cannot be read. With ablation, the single generic baseline
-    profile is used instead of the per-loader matrix (PLAN Task 9)."""
+    """Raises OSError when the file cannot be read. `budget` bounds the work of the whole scan
+    (budget.py); each profile has an equal share, so one cannot starve the next. With ablation,
+    the single generic baseline profile is used instead of the per-loader matrix (PLAN Task 9)."""
     profiles = [_ablation_base()] if ablation else select(keys)
     zip_: TorchZip | ContainerError | NotTorchZip
     try:
@@ -125,7 +161,7 @@ def scan_path(
     except (ContainerError, NotTorchZip) as e:
         zip_ = e
     decoded: dict[bytes, DecodeResult] = {}
-    v = _scan(path, profiles, zip_, decoded, max_raw_bytes, ablation)
+    v = _scan(path, profiles, zip_, decoded, max_raw_bytes, ablation, Budget(budget))
     return replace(v, file_info=_file_info(path, zip_, decoded, v.verdicts))
 
 
@@ -136,22 +172,26 @@ def _scan(
     decoded: dict[bytes, DecodeResult],
     max_raw_bytes: int,
     ablation: bool,
+    budget: Budget,
 ) -> VerdictVector:
     size = path.stat().st_size
     with path.open("rb") as f:
-        raw = f.read(max_raw_bytes + 1)  # never more than the cap into memory
+        # at most the cap into memory; read(n) reserves n bytes, so ask for no more than the size
+        raw = f.read(min(size, max_raw_bytes) + 1)
     over_cap = size > max_raw_bytes
 
     def results(data: bytes) -> list[DecodeResult]:
         if data not in decoded:
-            decoded[data] = decode(data)
+            with budget.part(1, 2) as b:
+                decoded[data] = decode(data, budget=b)
         return [decoded[data]]
 
     if ablation:  # one generic profile, read raw or zip, no legacy/not-applicable bookkeeping
         base = profiles[0]
         if isinstance(zip_, TorchZip):
             p = replace(base, container="torch_zip")
-            return VerdictVector(str(path), (evaluate(p, zip_, results(zip_.stream.data)),), ())
+            rs = results(zip_.stream.data)
+            return VerdictVector(str(path), (evaluate(p, zip_, rs, budget),), ())
         if isinstance(zip_, ContainerError):
             p = replace(base, container="torch_zip")
             bad = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, f"ContainerError: {zip_}")
@@ -161,10 +201,10 @@ def _scan(
             note = f"file is {size} bytes, over the {max_raw_bytes}-byte raw-file cap"
             v = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note)
             return VerdictVector(str(path), (v,), ())
-        if results(raw)[0].ops:
+        if _is_pickle(results(raw)[0]):
             stream = PickleStream(str(path), None, raw)
-            return VerdictVector(str(path), (evaluate(p, stream, results(raw)),), ())
-        if tarfile.is_tarfile(path):  # a tar torch.load reads via its legacy path: not clean
+            return VerdictVector(str(path), (evaluate(p, stream, results(raw), budget),), ())
+        if _is_tar(path):  # a tar torch.load reads via its legacy path: not clean
             note = "legacy tar path (T4) not modelled; torch.load still reads this file"
             v = _verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note)
             return VerdictVector(str(path), (v,), ())
@@ -174,12 +214,18 @@ def _scan(
     # profiles don't model yet: a pickle (any complete op) or a tar is UNANALYZABLE, not a silent
     # not_applicable that reads as clean. A file torch.load would just reject stays not_applicable.
     legacy_loadable = isinstance(zip_, NotTorchZip) and (
-        bool(results(raw)[0].ops) or tarfile.is_tarfile(path)
+        _is_pickle(results(raw)[0]) or _is_tar(path)
     )
     legacy_note = "legacy torch path (T3/T4/T5) not modelled; torch.load still reads this file"
 
     verdicts: list[ProfileVerdict] = []
     not_applicable: list[str] = []
+
+    def run(p: LoaderProfile, container: TorchZip | PickleStream, data: bytes) -> ProfileVerdict:
+        rs = results(data)
+        with budget.part(1, len(profiles) - profiles.index(p)) as b:
+            return evaluate(p, container, rs, b)
+
     for p in profiles:
         if p.container == "torch_zip":
             if isinstance(zip_, NotTorchZip):
@@ -191,7 +237,7 @@ def _scan(
                 note = f"ContainerError: {zip_}"
                 verdicts.append(_verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note))
             else:
-                verdicts.append(evaluate(p, zip_, results(zip_.stream.data)))
+                verdicts.append(run(p, zip_, zip_.stream.data))
         elif p.container == "raw":
             name = path.name.lower()
             ext = next((e for e in p.compressed_extensions if name.endswith(e)), None)
@@ -201,12 +247,12 @@ def _scan(
             elif over_cap:
                 note = f"file is {size} bytes, over the {max_raw_bytes}-byte raw-file cap"
                 verdicts.append(_verdict(p, Effect.NONE, Outcome.UNANALYZABLE, note))
-            elif not results(raw)[0].ops:
+            elif not _is_pickle(results(raw)[0]):
                 # no complete opcode: pickle.load raises before anything runs (_pickle.c load():
                 # "invalid load key", or EOF), so no claim is made for this loader
                 not_applicable.append(p.key)
             else:
-                verdicts.append(evaluate(p, PickleStream(str(path), None, raw), results(raw)))
+                verdicts.append(run(p, PickleStream(str(path), None, raw), raw))
         else:
             raise ValueError(f"{p.key}: unknown container {p.container!r}")
     return VerdictVector(str(path), tuple(verdicts), tuple(not_applicable))

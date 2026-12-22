@@ -11,21 +11,34 @@ decided statically, both branches are returned and evaluate() reports the worse.
 import _compat_pickle
 import functools
 import tomllib
+from bisect import bisect_left
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from loaderlens.budget import MAX_NAME, Budget, BudgetExceeded, elide
 from loaderlens.containers import PickleStream, TorchZip
 from loaderlens.decoder import DecodeResult, StopReason
 from loaderlens.evidence import MAX_DETAILED, ops_window, resolution_chain
-from loaderlens.resolver import CallableClass, ResolvedCallable, classify_name, normalize, resolve
+from loaderlens.resolver import (
+    CallableClass,
+    ResolvedCallable,
+    classify_name,
+    normalize,
+    resolve,
+)
 from loaderlens.verdict import Effect, Finding, Outcome, ProfileVerdict, severity
-from loaderlens.vm import DYNAMIC, CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
-from loaderlens.weights_only import Item, StorageReader, WeightsOnly, storage_id
+from loaderlens.vm import CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
+from loaderlens.weights_only import Item, StorageReader, WeightsOnly, id_cost, storage_id
 from loaderlens.weights_only import run as run_weights_only
 
 DATA = Path(__file__).with_name("data") / "profiles.toml"
 _IDENTITY = {"key", "row", "version", "mode", "sources"}
 _HARMFUL = (CallableClass.DIRECT_SINK, CallableClass.KNOWN_GADGET)
+# the opcodes that call persistent_load; a GLOBAL may name a module that too
+_PERSID = ("PERSID", "BINPERSID")
+# budget steps per callable: roughly what each costs next to one VM step
+_RESOLVE, _LOOKUP, _FINDING = 4, 2, 10
+_MAX_NAMED = 20  # names listed in one note
 _NO_PERSISTENT_LOAD = (
     "UnpicklingError: A load persistent id instruction was encountered, "
     "but no persistent_load function was specified."
@@ -179,16 +192,20 @@ def _reader(profile: LoaderProfile, accepted: bool) -> tuple[CallableClass, str]
 
 
 def _weights_only(
-    profile: LoaderProfile, results: list[DecodeResult], records: frozenset[str]
+    profile: LoaderProfile,
+    results: list[DecodeResult],
+    records: frozenset[str],
+    budget: Budget,
 ) -> Branch:
     spec = profile.weights_only
     assert spec is not None and len(results) == 1  # torch reads one data.pkl
-    run = run_weights_only(spec, results[0], profile.storage_reader, records)
+    with budget.part(3, 4) as b:  # the rest is for reporting what the run found
+        run = run_weights_only(spec, results[0], profile.storage_reader, records, b)
     callables = []
-    for module, name, via, pos in run.calls:
+    for module, name, via, pos in budget.take(run.calls, _RESOLVE):
         effect = CallEffect(module, name, via, pos, None, 0, 1)  # type: ignore[arg-type]
         cls, source = classify_name(module, name)
-        if module == "persistent_load":
+        if via in _PERSID:
             cls, source = _reader(profile, pos in run.trusted)
         elif cls not in _HARMFUL:  # it passed the loader's own allowlist
             cls, source = CallableClass.ALLOWLISTED, spec.sources["allowed_globals"]
@@ -205,7 +222,8 @@ def _classified(
     profile: LoaderProfile,
     effects: tuple[CallEffect, ...],
     records: frozenset[str],
-    lookups: tuple[CallEffect, ...] = (),
+    lookups: tuple[CallEffect, ...],
+    budget: Budget,
 ) -> tuple[list[ResolvedCallable], tuple[int, str] | None]:
     """The resolved effects with the uncalled lookups (UNKNOWN: an import) in stream order, and
     (index, note) of the first certain raise in torch's reader."""
@@ -214,13 +232,23 @@ def _classified(
     reader = profile.storage_reader
     imports = [ResolvedCallable(e, e.module, e.name, CallableClass.UNKNOWN, None) for e in lookups]
     merged = sorted([*resolve(effects), *imports], key=lambda r: (r.effect.stream, r.effect.pos))
+    ids: dict[int, tuple[Item, ...] | None] = {}  # one wide tuple can be the id of many loads
     for r in merged:
-        if r.module == "persistent_load" and reader:
-            accepted, certain = storage_id(_items(r.effect.const_args), reader, True, records)
+        if r.effect.via in _PERSID and reader:
+            args = r.effect.const_args
+            if id(args) not in ids:
+                ids[id(args)] = _items(args)
+            try:
+                budget.spend(id_cost(ids[id(args)]))
+                accepted, certain = storage_id(ids[id(args)], reader, True, records)
+            except BudgetExceeded:  # unread, so not accepted; the calls after it are still listed
+                accepted, certain = False, None
             cls, source = _reader(profile, accepted)
             r = replace(r, cls=cls, source=source)
-            if certain and raised is None:
+            if certain:
                 raised = (len(out), f"{certain[0]}: {certain[1]}")
+                out.append(r)
+                break  # nothing after it runs
         out.append(r)
     return out, raised
 
@@ -239,7 +267,7 @@ def _end(
         return tuple(callables[: i + 1]), "raise", (note,), False, callables[i].effect.pos
     if profile.persistent_load == "none":
         for i, c in enumerate(callables):
-            if c.module == "persistent_load":  # C _pickle: no persistent_load set
+            if c.effect.via in _PERSID:  # C _pickle: no persistent_load set
                 return tuple(callables[:i]), "raise", (_NO_PERSISTENT_LOAD,), False, c.effect.pos
     if res.stop is None:
         return tuple(callables), "complete", (), False, None
@@ -262,29 +290,37 @@ def _protocols(result: DecodeResult) -> list[tuple[int, int]]:
 
 def _proto_at(protos: list[tuple[int, int]], pos: int) -> int:
     """The unpickler's protocol when it reaches pos: 0 until a PROTO sets it."""
-    return max(((p, v) for p, v in protos if p < pos), default=(0, 0))[1]
+    i = bisect_left(protos, (pos,))
+    return protos[i - 1][1] if i else 0
 
 
 def _lookup_is_safe(profile: LoaderProfile, module: str, name: str) -> bool:
     """A find_class whose import and getattr run nothing unknown: a name the seed table knows
     (a lookup alone calls nothing), or a storage name torch's find_class answers itself."""
     reader = profile.storage_reader
-    if reader and (name in reader.legacy_names or f"{module}.{name}" in reader.untyped):
+    if reader and (
+        name in reader.legacy_names or f"{elide(module)}.{elide(name)}" in reader.untyped
+    ):
         return True  # StorageType(name), or torch.storage, which torch has imported
     return classify_name(*normalize(module, name))[0] is not CallableClass.UNKNOWN
 
 
 def _pass(
-    profile: LoaderProfile, results: list[DecodeResult], n: int, records: frozenset[str]
+    profile: LoaderProfile,
+    results: list[DecodeResult],
+    n: int,
+    records: frozenset[str],
+    budget: Budget,
 ) -> tuple[VMResult, list[ResolvedCallable], tuple[int, str] | None]:
-    res = run_streams(results, profile.passes[n], Limits())  # type: ignore[arg-type]
+    with budget.part(3, 4) as b:  # the rest is for resolving and reporting what the run found
+        res = run_streams(results, profile.passes[n], Limits(), budget=b)  # type: ignore[arg-type]
     called = {e.global_pos for e in res.effects if e.global_pos is not None}
     # find_class imports the module even when nothing calls what it returns.
     # shortcut: positions are per stream, so this assumes one stream (true of T1-T8 and P1)
     looked_up = tuple(
         CallEffect(ref.module, ref.name, "GLOBAL", ref.pos, ref.pos, 0, n + 1)
         for ref in res.globals
-        if ref.pos not in called and not ref.module.startswith(("ext:", DYNAMIC))
+        if ref.pos not in called
     )
     remap = (profile.remap or {}) if n else {}
     protos = [_protocols(r) for r in results]
@@ -296,25 +332,31 @@ def _pass(
             m, nm = _fix_imports(m, nm)
         return replace(e, module=m, name=nm, pass_no=n + 1)
 
-    effects = tuple(found(e) for e in res.effects)
+    effects = tuple(found(e) for e in budget.take(res.effects, _RESOLVE))
     lookups = tuple(
-        e for e in map(found, looked_up) if not _lookup_is_safe(profile, e.module, e.name)
+        e
+        for e in map(found, budget.take(looked_up, _RESOLVE))
+        if not _lookup_is_safe(profile, e.module, e.name)
     )
-    return res, *_classified(profile, effects, records, lookups)
+    return res, *_classified(profile, effects, records, lookups, budget)
 
 
 def _pickle(
-    profile: LoaderProfile, results: list[DecodeResult], records: frozenset[str]
+    profile: LoaderProfile,
+    results: list[DecodeResult],
+    records: frozenset[str],
+    budget: Budget,
 ) -> list[Branch]:
-    res1, c1, raised1 = _pass(profile, results, 0, records)
+    with budget.part(1, len(profile.passes)) as b:
+        res1, c1, raised1 = _pass(profile, results, 0, records, b)
     before1, end1, notes1, retryable, at1 = _end(profile, profile.passes[0], res1, c1, raised1)
     out = [_branch(before1, end1, notes1, at1)]
     if len(profile.passes) < 2 or end1 == "unanalyzable":
         return out
     remap = profile.remap or {}
     undecidable = [
-        f"{g.module}.{g.name}"
-        for g in res1.globals
+        elide(f"{elide(g.module)}.{elide(g.name)}")
+        for g in budget.take(res1.globals, _LOOKUP)
         if classify_name(g.module, g.name)[0] is CallableClass.UNKNOWN
         or (g.module, g.name) in remap
     ]
@@ -323,9 +365,11 @@ def _pickle(
     why = (
         f"pass 1 may raise one of {', '.join(profile.retry_on)}"
         if end1 == "raise"
-        else f"stage-1 resolution undecidable: {', '.join(undecidable)}"
+        else f"stage-1 resolution undecidable: {', '.join(undecidable[:_MAX_NAMED])}"
     )
-    res2, c2, raised2 = _pass(profile, results, 1, records)
+    if end1 != "raise" and len(undecidable) > _MAX_NAMED:
+        why += f", ... ({len(undecidable)} names)"
+    res2, c2, raised2 = _pass(profile, results, 1, records, budget)
     before2, end2, notes2, _, at2 = _end(profile, profile.passes[1], res2, c2, raised2)
     retried = before1 if end1 == "raise" else tuple(c1)  # an import may fail at any lookup
     out.append(_branch(retried + before2, end2, (f"retry ({why})", *notes2), at2))
@@ -333,9 +377,13 @@ def _pickle(
 
 
 def branches(
-    profile: LoaderProfile, container: TorchZip | PickleStream, decode_results: list[DecodeResult]
+    profile: LoaderProfile,
+    container: TorchZip | PickleStream,
+    decode_results: list[DecodeResult],
+    budget: Budget | None = None,
 ) -> list[Branch]:
     """Every way this profile's loader can go on these streams (one, or two for P1)."""
+    budget = budget or Budget()
     if profile.container == "torch_zip":
         if not isinstance(container, TorchZip):
             raise ValueError(f"{profile.key} reads a torch zip")
@@ -346,14 +394,18 @@ def branches(
             return [_branch((), "unanalyzable", ("dispatched to torch.jit.load: not modelled",))]
     records = _records(container)
     if profile.machine == "weights_only":
-        return [_weights_only(profile, decode_results, records)]
-    return _pickle(profile, decode_results, records)
+        return [_weights_only(profile, decode_results, records, budget)]
+    return _pickle(profile, decode_results, records, budget)
 
 
 def evaluate(
-    profile: LoaderProfile, container: TorchZip | PickleStream, decode_results: list[DecodeResult]
+    profile: LoaderProfile,
+    container: TorchZip | PickleStream,
+    decode_results: list[DecodeResult],
+    budget: Budget | None = None,
 ) -> ProfileVerdict:
-    bs = branches(profile, container, decode_results)
+    budget = budget or Budget()
+    bs = branches(profile, container, decode_results, budget)
     # worst severity, then the branch that reached more callables: when two branches tie (e.g. P1's
     # C pass raises after a sink while the Python retry runs more and completes), the fuller branch
     # is what really ran, so its outcome and its findings are the ones to report.
@@ -367,10 +419,18 @@ def evaluate(
     # sinks first, so padding calls cannot push a sink's evidence past the cap
     by_class = sorted(range(len(outside)), key=lambda i: outside[i].cls not in _HARMFUL)
     detailed = set(by_class[:MAX_DETAILED])
+    kept = set(detailed)
+    try:
+        for i in by_class:  # long names cost more: one name in the file can fill every finding
+            c = outside[i]
+            budget.spend(_FINDING + (min(len(c.module) + len(c.name), 2 * MAX_NAME) >> 4))
+            kept.add(i)
+    except BudgetExceeded:
+        pass  # budget.exceeded says so below
     findings = tuple(
         Finding(
-            c.module,
-            c.name,
+            elide(c.module),
+            elide(c.name),
             c.cls.value,
             c.effect.via,
             c.effect.pos,
@@ -381,15 +441,21 @@ def evaluate(
             resolution_chain(decode_results[c.effect.stream], c) if i in detailed else (),
         )
         for i, c in enumerate(outside)
+        if i in kept
     )
+    outcome = worst.outcome
+    if budget.exceeded:  # wherever it ran out, something was not analysed
+        outcome = Outcome.UNANALYZABLE
+        note = f"{StopReason.BUDGET.name}: {budget.message}"
+        notes = (note, *(n for n in notes if n != note))
     return ProfileVerdict(
         profile.key,
         profile.row,
         profile.version,
         profile.mode,
         worst.effect,
-        worst.outcome,
-        notes,
+        outcome,
+        tuple(map(elide, notes)),
         findings,
         worst.end_pos,
     )

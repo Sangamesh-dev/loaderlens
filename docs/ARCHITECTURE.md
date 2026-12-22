@@ -122,6 +122,7 @@ Nothing in the detection core calls a real loader or imports a module named in a
 | `__init__.py` | `__version__ = "0.0.1"` | BUILT |
 | `__main__.py` | `main()` exits with `cli.main()` (no arguments: prints the version); registered as the `loaderlens` script in `pyproject.toml` | BUILT |
 | `containers.py` | Finding pickle streams exactly as each loader would. Today: `is_torch_zip` (first 4 bytes, matrix T1/T8) and `open_torch_zip`, which follows the record-resolution rules observed against real torch 2.15.0 and 2.5.1 (LOADER_MATRIX "Observed" section) and raises `NotTorchZip` (profile not applicable) or `ContainerError` (UNANALYZABLE). Legacy tar/raw (T3–T5), npz/npy (N1–N3), joblib prefixes (J2), pandas extensions (P1) and nested containers come later | BUILT (torch zip, weeks 1–2); rest PLANNED (weeks 5, 6, 7, 9) |
+| `budget.py` | The work budget of one scan (`--budget`, default 10,000,000 steps). Decode, VM, weights-only model, resolver and findings all pay into it; each profile has an equal share, a quarter of which is kept for reporting what was found. Running out → that profile is `UNANALYZABLE` with a `BUDGET:` note, findings kept | BUILT |
 | `decoder.py` | Bytes → opcode stream: one stream per call, op budget, a `StopReason` for every stop, never executes. GLOBAL/INST, UNICODE-family and memo operands are parsed from raw bytes as `pickle._Unpickler` reads them (STRING family and PERSID: pickletools, `Op.raw` kept) ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); `pickletools` is only the opcode table | BUILT (weeks 1–2) |
 | `vm.py` | Non-executing symbolic stack/memo machine: `run_streams(results, flavour, limits) -> VMResult` emits a `CallEffect` for every invocation the `c_pickle` or `py_unpickler` flavour would make, every `find_class` lookup, and the stop (a raise the real unpickler makes → `MALFORMED`; a cap → `LIMIT_EXCEEDED`; anything not modelled → `UNMODELLED_OPCODE`). Checked against both real unpicklers by recorder stubs (`tests/test_vm_oracle.py`) | BUILT (week 2, PLAN Task 3) |
 | `resolver.py` | Classifies the resolved callable first, from strings only: `normalize` (posix/nt → os, `__builtin__` → builtins, cPickle/`_pickle` → pickle, copy_reg → copyreg), `classify_name` (full dotted path, the final attribute, and any prefix that is a sink or gadget; the more severe class wins), `resolve(effects)` which folds constant `__import__` / `importlib.import_module` / `getattr` chains through `CallEffect.const_args`, and `classify(effect)`. Never imports (`tests/test_never_imports.py`). Depth-capped reachability second | BUILT (week 2, Task 4); reachability PLANNED (week 8, Task 14) |
@@ -133,7 +134,7 @@ Nothing in the detection core calls a real loader or imports a module named in a
 | `report.py` | `to_text` (one row per profile with its first sink, then not-applicable, then the worst), `to_json` (the full vector), `to_sarif` (one result per profile × finding; ruleId = callable class; the zip member is a child artifact with `region.byteOffset`). Validated offline against the official SARIF 2.1.0 schema in `tests/data/` | BUILT (week 3, Task 8; branch `feat/week3-scan`) |
 | `evidence.py` | Descriptive only, computed after the verdict: `ops_window` (the opcodes from the one that names a callable to the one that invokes it; over 40, the first and last 20 with an "ops skipped" marker) and `resolution_chain` (each fold with its class, source and byte). Detailed for the first 200 findings of a loader, sinks first | BUILT (week 5, branch `feat/week5-intel`) |
 | `recommend.py` | `recommendations(vector)` from the cited, version-controlled `data/recommendations.toml`, and the `why` sentences, filled from templates with the verdict's own fields. Never feeds a verdict | BUILT (week 5, branch `feat/week5-intel`) |
-| `cli.py` | `loaderlens scan <file> [--json] [--sarif OUT] [--profiles T1,T8]`; exit codes 3 (no profile applies) → 1 (sink or unknown) → 2 (unanalyzable or unreadable) → 0 | BUILT (week 3, Task 8; branch `feat/week3-scan`) |
+| `cli.py` | `loaderlens scan <file> [--json] [--sarif OUT] [--profiles T1,T8] [--budget STEPS]`; exit codes 3 (no profile applies) → 1 (sink or unknown) → 2 (unanalyzable or unreadable) → 0 | BUILT (week 3, Task 8; branch `feat/week3-scan`) |
 | `data/` | Cited TOML seed tables. `sinks.toml`: direct sinks, known gadgets (incl. Hide-and-Seek Table VI) and benign model globals, every entry with a pinned-tag `#Lnn` or paper-table source, shipped in the wheel (`tests/test_packaging.py`). `profiles.toml`: the profiles, the per-version weights-only tables (allowlists read at their source lines and pinned against live `_get_allowed_globals()`), torch's name mapping and the pandas remap map | `sinks.toml` BUILT (week 2, Task 4); `profiles.toml` BUILT (week 3, Task 5) |
 | `ui/` | Preact source of the single-file HTML report (embedded in the package) and of the live site, which runs the wheel in a Pyodide Web Worker. File strings are rendered as text nodes only. A worker error, an invalid vector or five minutes of silence shows "Scan failed: treat this file as UNANALYZABLE" | BUILT (weeks 4–5) |
 | `tests/canaries.py` | Benign canary pickles built opcode by opcode, plus a torch-zip writer | BUILT (week 1) |
@@ -213,7 +214,7 @@ flowchart TB
 | Decode reaches `STOP`, the VM models every op and the modelled loader does not raise | `outcome = COMPLETES` |
 | The modelled loader raises after at least one effect ran (P1 pass 1, N3, T3 first stream) | `outcome = RAISES_AFTER_EFFECTS` |
 | The modelled loader raises before any non-allowlisted effect runs (T1 unsupported opcode or blocked global, T1@2.15.0 TorchScript `RuntimeError`, N1 `allow_pickle=False`, T5 legacy tar) | `outcome = BLOCKED_BY_LOADER` |
-| `ContainerError`; any `StopReason` other than `STOP` (`TRUNCATED`, `MALFORMED`, `OP_BUDGET`, `UNSUPPORTED_PROTOCOL`, `BUFFER_OPCODE`, `INVALID_OPCODE`); an opcode the VM does not model; a TorchScript zip dispatched to `torch.jit.load` (T2, and T8 in every mode, observed) | `outcome = UNANALYZABLE` |
+| `ContainerError`; any `StopReason` other than `STOP` (`TRUNCATED`, `MALFORMED`, `OP_BUDGET`, `BUDGET`, `UNSUPPORTED_PROTOCOL`, `BUFFER_OPCODE`, `INVALID_OPCODE`); an opcode the VM does not model; a TorchScript zip dispatched to `torch.jit.load` (T2, and T8 in every mode, observed) | `outcome = UNANALYZABLE` |
 
 **Severity** (`verdict.severity()`, BUILT; `tests/test_verdict.py` covers all 16 pairs):
 
@@ -334,6 +335,7 @@ classDiagram
         TRUNCATED
         MALFORMED
         OP_BUDGET
+        BUDGET
         UNSUPPORTED_PROTOCOL
         BUFFER_OPCODE
         INVALID_OPCODE
@@ -460,6 +462,7 @@ class StopReason(StrEnum):  # every member except STOP maps to Outcome.UNANALYZA
     TRUNCATED = "TRUNCATED"
     MALFORMED = "MALFORMED"
     OP_BUDGET = "OP_BUDGET"
+    BUDGET = "BUDGET"  # the scan's work budget ran out, in decode() or the VM
     UNSUPPORTED_PROTOCOL = "UNSUPPORTED_PROTOCOL"  # PROTO > 5
     BUFFER_OPCODE = "BUFFER_OPCODE"  # NEXT_BUFFER / READONLY_BUFFER
     INVALID_OPCODE = "INVALID_OPCODE"
@@ -725,6 +728,9 @@ flowchart LR
 | Ambiguous archive makes us scan a record the loader would not pick | More than one `<prefix>/data.pkl` (case-insensitive) → refuse; torch's own pick moves with the layout (observed) | `containers._torch_layout` | `test_case_variant_data_pkl_is_ambiguous`, `test_open_torch_zip_matches_observed_torch` |
 | Member-name normalisation differs by OS (`\` → `/` only on Windows; NUL truncation everywhere) | Match on stored `ZipInfo.orig_filename` and read by `ZipInfo` ([ADR 0006](adr/0006-raw-member-names-refuse-ambiguity.md)) | `containers` | `test_backslash_names_same_on_windows_and_linux` (simulates both OSes) |
 | Op-count exhaustion | `max_ops` budget (default 1,000,000) → `StopReason.OP_BUDGET` | `decoder.decode` | `test_decode_respects_max_ops`, `test_op_budget_stop_reason` |
+| Quadratic, cubic or exponential work from a small file (deep getattr chains, shared nested tuples, one wide tuple used by many calls) | Linear algorithms where the loader allows it (only the two ends of a long name are looked up; names are cut to 1,000 characters), and the work budget for the rest → `BUDGET`, never clean | `budget`; `resolver`; `vm`; `profiles` | `tests/test_budget.py` |
+| Small compressed tar that claims gigabytes in its first header | One 512-byte header, from the first 256 KiB of the file; torch itself opens only uncompressed tars (matrix T4) | `scan._is_tar` | `test_a_compressed_tar_is_recognised_without_reading_what_it_claims`, `test_a_file_of_empty_compressed_streams_is_not_walked` |
+| The scan itself crashes (memory, a bug) | Exit 2 with "treat as UNANALYZABLE", not a traceback with exit 1 | `cli.main` | `test_a_scan_that_crashes_exits_2` |
 | Truncated, malformed or empty stream | `StopReason` `TRUNCATED` / `MALFORMED` / `INVALID_OPCODE`, ops kept → `UNANALYZABLE` (a sink that ran first still makes it `CRITICAL`) | `decoder.decode`; mapping in `scan` | `test_stop_reasons`, `test_decode_truncated_is_incomplete`, `test_decode_empty_is_incomplete`; mapping TODO week 3 |
 | Huge single argument (e.g. BINBYTES8) exhausting memory | Zip: the member cap bounds it. Raw files: an input-size cap | `containers`; `scan` | Zip: `test_oversized_data_pkl_is_refused`; raw: `test_raw_file_over_the_cap_is_unanalyzable` (`scan.MAX_RAW_BYTES`, 512 MiB; at most cap + 1 bytes are read) |
 | Deep nesting: stack/memo growth, containers inside containers | VM stack, memo and nesting caps → `LIMIT_EXCEEDED`; container depth cap | `vm`; `containers` | TODO week 2 (VM), week 9 (containers) |
@@ -852,5 +858,5 @@ Each risk names the PLAN week it must be resolved in. Resolved on 2026-12-21 (we
   - The decoder differential ran on one CPython (3.12.10, Windows). C vs Python disagreements found so far are pinned in `C_DIFFERS`; other CPython versions are untested.
 - **Profiles must consume the new decoder and container signals (week 2–3, Tasks 3, 5, 6).** C `_pickle` rejects two inputs that `pickle._Unpickler` resolves (an empty module line; a last line with no newline). A profile using C `_pickle` (T2, T8, P1 pass 1) must treat those as a raise, not as a resolved global. STRING-family operands keep `pickletools`' decoding; profiles that need another encoding re-decode `Op.raw`.
 - **The resolver snapshot is planned but not built (week 2, Task 4b; week 8, Task 14).** `scripts/build_snapshot.py` will be the only code with network access, and it must never install or import what it downloads. The P1 stage-1 "does G resolve?" decision depends on it; until then both branches are evaluated.
-- **Resource limits beyond zip members and op count (week 2, Task 3; week 10, Task 16).** VM stack, memo and nesting caps and a raw-file size cap are not built. Until they are, a large raw pickle is bounded only by the op budget and available memory.
+- **Resource limits.** VM stack, memo and nesting caps, a raw-file size cap (512 MiB) and the scan work budget are built. Memory is bounded only through them: a file near the size cap still needs about that much memory per copy held.
 - **Fallback modelling is per row and easy to get subtly wrong (weeks 3–6).** P1's five retry exception types, N3's wrap-everything behaviour, T3's "first stream runs before the magic check" and J1's nested inner unpickler sharing the outer `find_class` each need their own oracle test. A profile without one should be reported with a note that it is unconfirmed.
