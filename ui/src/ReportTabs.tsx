@@ -14,8 +14,15 @@ const TABS = [
   { id: "export", label: "Export" },
 ] as const;
 
-export function ReportTabs({ data }: { data: ReportData }) {
-  const [active, setActive] = useState(0);
+export type TabId = (typeof TABS)[number]["id"];
+
+export function ReportTabs(
+  { data, initialTab = "verdict" }: { data: ReportData; initialTab?: TabId },
+) {
+  const [active, setActive] = useState(() => {
+    const i = TABS.findIndex((t) => t.id === initialTab);
+    return i < 0 ? 0 : i;
+  });
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function onKey(e: KeyboardEvent, i: number) {
@@ -52,7 +59,7 @@ export function ReportTabs({ data }: { data: ReportData }) {
       {TABS.map((t, i) => (
         <div key={t.id} role="tabpanel" id={`panel-${t.id}`} aria-labelledby={`tab-${t.id}`}
           class="panel" hidden={active !== i} tabIndex={0}>
-          {active === i ? panels[i] : null}
+          {active === i ? <div class="panel-in">{panels[i]}</div> : null}
         </div>
       ))}
     </>

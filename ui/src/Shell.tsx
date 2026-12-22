@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { basename } from "./format";
 import type { ComponentChildren } from "preact";
 
 type ThemePref = "auto" | "light" | "dark";
@@ -20,14 +21,14 @@ export function Shell(
     <div class="wrap">
       <div class="topbar">
         <span class="brand"><span class="lens">Loader</span>Lens</span>
-        {path ? <span class="path">{path}</span> : null}
+        {path ? <span class="path">{basename(path)}</span> : null}
         {sample ? <span class="badge unan samplebadge">SAMPLE FILE</span> : null}
         <span class="spacer" />
         <button class="themebtn" onClick={() => applyTheme(NEXT[theme])}
           aria-label={`Colour theme: ${theme}. Activate to switch.`}>Theme: {theme}</button>
       </div>
       {sample ? (
-        <p class="samplebanner" role="note">SAMPLE FILE — illustrative data, not a real scan.</p>
+        <p class="samplebanner" role="note">Sample file: a real scan of a bundled harmless test file.</p>
       ) : null}
       {children}
     </div>

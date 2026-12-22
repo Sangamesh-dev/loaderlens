@@ -1,25 +1,6 @@
-import type { ProfileVerdict, VerdictVector } from "../types";
+import type { VerdictVector } from "../types";
 import { dangerousCallCount, exitCode, headline } from "../headline";
-
-function laneClass(p: ProfileVerdict): string {
-  if (p.effect === "SINK" || p.effect === "UNKNOWN_CALLABLE") return "l-danger";
-  if (p.outcome === "UNANALYZABLE") return "l-unan";
-  return "l-safe";
-}
-function pillClass(p: ProfileVerdict): string {
-  if (p.effect === "SINK" || p.effect === "UNKNOWN_CALLABLE") return "danger";
-  if (p.outcome === "UNANALYZABLE") return "unan";
-  return "safe";
-}
-function where(p: ProfileVerdict): string {
-  if (p.findings.length) {
-    const f = p.findings[0];
-    const loc = f.member ? ` in ${f.member}` : "";
-    return `${f.module}.${f.name} via ${f.via} at byte ${f.pos}${loc}`;
-  }
-  if (p.notes.length) return p.notes[0];
-  return "no findings";
-}
+import { VerdictDiagram } from "../VerdictDiagram";
 
 function NotApplicable({ keys }: { keys: string[] }) {
   return <p class="where" style="margin-top:16px">Not applicable here: {keys.join(", ")}</p>;
@@ -33,7 +14,7 @@ export function Verdict({ vector }: { vector: VerdictVector }) {
   if (vector.verdicts.length === 0) {
     return (
       <div class="card">
-        <h1 class="headline">{h.title}</h1>
+        <h1 class="headline" tabIndex={-1}>{h.title}</h1>
         <p class="empty">No loader profile applied to this file, so there is nothing to analyze
           (exit code {code}).</p>
         {vector.not_applicable.length > 0 && <NotApplicable keys={vector.not_applicable} />}
@@ -44,8 +25,8 @@ export function Verdict({ vector }: { vector: VerdictVector }) {
   return (
     <div class="cards">
       <div class="card">
-        <h1 class={`headline ${h.tone === "danger" ? "danger" : ""}`}>{h.title}</h1>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <h1 class={`headline ${h.tone === "danger" ? "danger" : ""}`} tabIndex={-1}>{h.title}</h1>
+        <div class="badgerow">
           <span class={`badge ${badgeCls}`}>{vector.worst}</span>
           <span class="pill">exit code {code}</span>
         </div>
@@ -60,13 +41,7 @@ export function Verdict({ vector }: { vector: VerdictVector }) {
       </div>
       <div class="card">
         <h2>Per-loader verdict</h2>
-        {vector.verdicts.map((p) => (
-          <div class={`lane ${laneClass(p)}`} key={p.key}>
-            <div><span class="loader">{p.row}</span> <span class="where">{p.mode}</span></div>
-            <div class="where">{where(p)}</div>
-            <div class="pill-cell"><span class={`badge ${pillClass(p)}`}>{p.effect} / {p.outcome}</span></div>
-          </div>
-        ))}
+        <VerdictDiagram vector={vector} />
         {vector.not_applicable.length > 0 && <NotApplicable keys={vector.not_applicable} />}
       </div>
     </div>

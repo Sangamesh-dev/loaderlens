@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fontsource/geist": "5.3.1",
+    "@fontsource/geist-mono": "^5.3.1",
     "preact": "11.3.0"
   },
   "devDependencies": {

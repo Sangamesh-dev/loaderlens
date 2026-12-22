@@ -79,8 +79,9 @@ def test_sample_canary_critical(page, base_url):
     body = page.inner_text("body")
     assert "CRITICAL" in body
     assert "exit code 1" in body
-    assert "T2 weights_only=False" in body
-    assert "SINK" in body  # T2/T8 execute the builtins.open sink
+    assert "weights_only=False" in body
+    assert "Runs builtins.open" in body  # the SINK lane names the callee
+    assert "SINK" in body  # raw effect shown under the pill; T2/T8 execute the builtins.open sink
     assert "SAMPLE FILE" in body
 
 
@@ -162,11 +163,86 @@ def test_html_report_corrupt_shows_error_not_sample(page, tmp_path):
 
 def test_dropzone_keyboard_focus_visible(page, base_url):
     page.goto(base_url)
-    page.keyboard.press("Tab")  # colour-theme button (first control)
-    page.keyboard.press("Tab")  # drop zone
-    label = page.evaluate(
-        "() => document.activeElement && document.activeElement.getAttribute('aria-label')"
-    )
-    assert label == "Drop a model file to scan, or press Enter to choose one"
+    target = "Drop a model file to scan, or press Enter to choose one"
+    for _ in range(12):  # tab past the topbar and landing-hero links to reach the drop zone
+        page.keyboard.press("Tab")
+        label = page.evaluate(
+            "() => document.activeElement && document.activeElement.getAttribute('aria-label')"
+        )
+        if label == target:
+            break
+    assert label == target
     outline = page.evaluate("() => getComputedStyle(document.activeElement).outlineStyle")
     assert outline != "none"  # :focus-visible draws a ring
+
+
+def test_sample_worker_scan_ran(page, base_url):
+    # Item 1: the sample is a REAL scan. The verdict-vector diagram only renders from a real
+    # VerdictVector the worker produced in-browser, so its lanes prove the scan actually ran.
+    page.goto(base_url)
+    page.get_by_role("button", name="Benign model (state_dict)").click()
+    page.get_by_text("CLEAN").wait_for(timeout=SCAN_TIMEOUT)
+    assert "Sample file: a real scan of a bundled harmless test file." in page.inner_text("body")
+    page.locator(".vdiagram").wait_for(timeout=5_000)
+    assert page.locator(".vd-lane").count() >= 1  # one real lane per loader path
+
+
+def test_no_horizontal_scroll_at_375(page, base_url):
+    # Item 2: the page must never scroll horizontally at 375px, even with the widest tab (Compare).
+    page.set_viewport_size({"width": 375, "height": 812})
+    page.goto(base_url)
+    page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    page.get_by_role("tab", name="Compare").click()
+    page.get_by_text("Per-tool metrics").wait_for(timeout=5_000)
+    scroll_w = page.evaluate("() => document.scrollingElement.scrollWidth")
+    assert scroll_w <= 375, f"page scrolls horizontally at 375px (scrollWidth={scroll_w})"
+
+
+def test_report_renders_basename_only(page, tmp_path):
+    # Item 4: the rendered file name is the basename, never a path with separators.
+    nested = tmp_path / "deep" / "nested" / "dir"
+    nested.mkdir(parents=True)
+    canary = _canary(nested, "basename-marker.txt")
+    out = tmp_path / "report.html"
+    from loaderlens.cli import main as cli_main
+
+    try:
+        cli_main(["scan", str(canary), "--html", str(out)])
+    except SystemExit:
+        pass
+    page.goto(out.as_uri())
+    page.locator(".path").wait_for(timeout=10_000)
+    shown = page.inner_text(".path")
+    assert shown == "drop.pt"
+    assert "/" not in shown and "\\" not in shown
+
+
+def test_export_sarif_download(page, base_url):
+    # Item 9: Export tab offers a SARIF generated in the worker (no network), valid 2.1.0.
+    page.goto(base_url)
+    page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    page.get_by_role("tab", name="Export").click()
+    with page.expect_download() as dl_info:
+        page.get_by_role("button", name="Download SARIF").click()
+    import json as _json
+
+    data = _json.loads(Path(dl_info.value.path()).read_text(encoding="utf-8"))
+    assert data["version"] == "2.1.0"
+    assert data["runs"][0]["tool"]["driver"]["name"] == "LoaderLens"
+    assert data["runs"][0]["results"], "SARIF has no results for the canary"
+
+
+def test_browser_matches_cli_verdict(page, base_url, tmp_path):
+    # Parity: the in-browser scan reaches the same exit code the CLI does on the same bytes.
+    canary = _canary(tmp_path, "parity-marker.txt")
+    from loaderlens.cli import main as cli_main
+
+    cli_exit = cli_main(["scan", str(canary)])  # main() returns the exit code
+    assert cli_exit == 1  # canary executes a sink -> exit 1
+
+    page.goto(base_url)
+    page.locator("#file-input").set_input_files(str(canary))
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    assert f"exit code {cli_exit}" in page.inner_text("body")

@@ -43,3 +43,6 @@ reports/
 site/dist/
 site/_wheel/
 ui/dist-live/
+
+# UI screenshots (regenerable)
+docs/screenshots/

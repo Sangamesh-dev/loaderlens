@@ -30,11 +30,11 @@ describe("integrity: missing/corrupt data shows an error, never the sample", () 
     const { getByText, getAllByText } = render(<App initial={ERR} />);
     fireEvent.click(getByText(/Try a sample/i));
     expect(getAllByText(/SAMPLE FILE/).length).toBeGreaterThan(0);
-    expect(getByText(/example\/model\.pt/)).toBeTruthy(); // now the sample is shown
+    expect(getAllByText(/model\.pt/).length).toBeGreaterThan(0); // the sample basename is shown
   });
   it("valid data renders the report without a SAMPLE FILE label", () => {
-    const { getByText, queryByText } = render(<App initial={OK} />);
-    expect(getByText("real.pt")).toBeTruthy();
+    const { getAllByText, queryByText } = render(<App initial={OK} />);
+    expect(getAllByText("real.pt").length).toBeGreaterThan(0);
     expect(queryByText(/SAMPLE FILE/)).toBeNull();
   });
 });

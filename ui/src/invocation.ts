@@ -28,4 +28,5 @@ export const LIMITATIONS: string[] = [
   "Small n: 19 malicious and 16 benign models; a single sample moves a rate several points. Raw k/n counts are shown beside every rate.",
   "Startup-dominated timings: samples are ~KB, so ms/file and MB/s measure process + interpreter startup, not scan throughput.",
   "Scanner versions: picklescan 1.0.5, modelscan 0.8.8, modelaudit-picklescan 0.2.1, fickling 0.1.13, torch 2.15.0+cpu. Results are specific to these versions.",
+  "Unanalyzable on 1/16 benign samples (legacy raw torch pickle format), counted separately from false positives.",
 ];
