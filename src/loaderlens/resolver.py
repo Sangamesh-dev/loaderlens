@@ -27,6 +27,7 @@ _ALIASES = {
     "copy_reg": "copyreg",
     "_pickle": "pickle",
 }
+MAX_NAME = 1000  # characters kept of a folded or reported name; longer than any seed
 _RESULT = re.compile(r"<result of #(\d+)>")
 # the container methods pickle runs on an object it built (load_setitem(s), load_append(s),
 # load_additems, load_build): on an instance of a class, they are that class's own methods
@@ -90,20 +91,40 @@ def _classes() -> frozenset[str]:
     )
 
 
+@functools.cache
+def _longest() -> int:
+    return max(map(len, _index()))
+
+
+def elide(name: str) -> str:
+    """A name of at most MAX_NAME characters: both ends of a longer one. classify_name reads only
+    the ends, so the class is the same, and a chain of n folds stays n small strings."""
+    if len(name) <= MAX_NAME:
+        return name
+    return f"{name[: MAX_NAME // 2 - 1]}\u2026{name[-MAX_NAME // 2 :]}"
+
+
+def _key(module: str, name: str) -> str:
+    """The dotted path to look up in the seed table, or "" for one longer than any seed."""
+    return f"{module}.{name}" if len(module) + len(name) < _longest() else ""
+
+
 def classify_name(module: str, name: str) -> tuple[CallableClass, str | None]:
     """The full dotted path, and for a dotted qualname also its final attribute on the part
     before it ("x", "os.system" -> os.system) and each prefix that is a sink or gadget
     ("builtins", "eval.__call__" -> builtins.eval): the more severe class wins."""
     module, name = normalize(module, name)
-    full = f"{module}.{name}"
-    keys = [full]
-    parts = name.split(".")
+    # no seed is longer than cap - 1, so only the two ends of a longer path can match one: a file
+    # can build a name of any length, and rebuilding each of its prefixes was cubic work per file
+    cap = _longest() + 1
+    head = f"{module[:cap]}.{name[:cap]}"[:cap]  # the first cap characters of the full path
+    keys = [head]  # a longer path's head is longer than any seed, so it matches none
+    parts = name[-2 * cap :].split(".")  # a first part cut short here is too long to match
     if len(parts) > 1:
         keys.append(".".join(normalize(parts[-2], parts[-1])))
     hits = [_index()[k] for k in keys if k in _index()]
-    path = full.split(".")
-    for i in range(1, len(path)):  # an attribute of a sink or gadget reaches it (not of a safe one)
-        hit = _index().get(".".join(path[:i]))
+    for i, ch in enumerate(head):  # an attribute of a sink or gadget reaches it (not of a safe one)
+        hit = _index().get(head[:i]) if ch == "." else None
         if hit and hit[0] in (CallableClass.DIRECT_SINK, CallableClass.KNOWN_GADGET):
             hits.append(hit)
     if not hits:
@@ -120,7 +141,7 @@ def _returns(
 ) -> _Folded | None:
     if not args:
         return None
-    key = f"{module}.{name}"
+    key = _key(module, name)
     if key in ("builtins.__import__", "importlib.import_module") and len(args) == 1:
         target = args[0]
         if not isinstance(target, str) or not target or target.startswith("."):
@@ -131,14 +152,15 @@ def _returns(
         obj, attr = args
         if not isinstance(attr, str):
             return None
+        attr = elide(attr)
         if isinstance(obj, GlobalRef):
-            return normalize(obj.module, f"{obj.name}.{attr}")
+            return normalize(obj.module, elide(f"{elide(obj.name)}.{attr}"))
         if isinstance(obj, CallResult):
             if obj.instance_of:  # an instance: the attribute is its class's
-                return obj.instance_of[0], f"{obj.instance_of[1]}.{attr}"
+                return obj.instance_of[0], elide(f"{elide(obj.instance_of[1])}.{attr}")
             owner = done[obj.effect_id] if obj.effect_id < len(done) else None
             if owner:
-                return owner[0], f"{owner[1]}.{attr}" if owner[1] else attr
+                return owner[0], elide(f"{owner[1]}.{attr}") if owner[1] else attr
     return None
 
 
@@ -152,7 +174,8 @@ def resolve(effects: Sequence[CallEffect]) -> tuple[ResolvedCallable, ...]:
     for e in effects:
         module, name = e.module, e.name
         parents = []
-        m = _RESULT.fullmatch(module)
+        # a callee named by the stream has a global_pos, however much its name looks like a result
+        m = _RESULT.fullmatch(module) if e.global_pos is None else None
         if m and int(m[1]) < len(done):
             k = int(m[1])
             parents.append(out[k])
@@ -169,7 +192,7 @@ def resolve(effects: Sequence[CallEffect]) -> tuple[ResolvedCallable, ...]:
             parents.append(out[obj.effect_id])
         out.append(ResolvedCallable(e, module, name, cls, source, tuple(parents), result, len(out)))
         done.append(result)
-        calls = e.via in ("REDUCE", "INST", "OBJ") and f"{module}.{name}" in _classes()
+        calls = e.via in ("REDUCE", "INST", "OBJ") and _key(module, name) in _classes()
         made.append((module, name) if calls else None)
     return tuple(out)
 

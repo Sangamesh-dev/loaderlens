@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render } from "@testing-library/preact";
 import { LiveApp } from "../src/LiveApp";
-import { vector } from "./fixtures";
+import { vector, verdict } from "./fixtures";
 
 const FAILED = "Scan failed: treat this file as UNANALYZABLE. Do not load it.";
 let workers: FakeWorker[] = [];
@@ -71,6 +71,29 @@ describe("a scan that fails is shown as UNANALYZABLE, never as a hang", () => {
     expect(next).not.toBe(w);
     next.emit(result(JSON.stringify(vector())));
     await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60_000); });
+    expect(queryByRole("alert")).toBeNull();
+    expect(getByText("CRITICAL")).toBeTruthy();
+  });
+});
+
+describe("a scan that ran out of budget", () => {
+  const note = "BUDGET: analysis budget exceeded (10,000,000 steps for the scan)";
+  const none = verdict({ effect: "NONE", outcome: "UNANALYZABLE", severity: "MEDIUM", findings: [], notes: [note] });
+  it("is a failed scan with that reason, and the worker is kept", async () => {
+    const { w, getByRole } = await scanning();
+    w.emit(result(JSON.stringify(vector({ worst: "MEDIUM", verdicts: [none] }))));
+    await act(async () => { await vi.advanceTimersByTimeAsync(6 * 60_000); });
+    const text = getByRole("alert").textContent;
+    expect(text).toContain(FAILED);
+    expect(text).toContain("exit code 2");
+    expect(text).toContain("Reason: analysis budget exceeded (10,000,000 steps for the scan)");
+    expect(w.terminated).toBe(false);
+  });
+  it("still shows a dangerous call it had already found", async () => {
+    const { w, queryByRole, getByText } = await scanning();
+    const sink = verdict({ outcome: "UNANALYZABLE", notes: [note] });
+    w.emit(result(JSON.stringify(vector({ verdicts: [none, sink] }))));
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(queryByRole("alert")).toBeNull();
     expect(getByText("CRITICAL")).toBeTruthy();
   });

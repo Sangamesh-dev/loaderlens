@@ -50,4 +50,5 @@ addopts = "-m 'not oracle and not e2e'"
 markers = [
     "oracle: runs a real loader on bytes the test just built; deselected by default (pytest -m oracle)",
     "e2e: Playwright test against the built site/dist; deselected by default (pytest -m e2e)",
+    "perf: times a scan against a generous limit; runs by default",
 ]

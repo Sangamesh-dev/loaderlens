@@ -4,6 +4,7 @@ import type { FromWorker, ToWorker } from "./worker-protocol";
 import { Shell } from "./Shell";
 import { ReportTabs, type TabId } from "./ReportTabs";
 import { parseVector } from "./data";
+import { budgetStop, exitCode } from "./headline";
 import { GITHUB_BASE } from "./links";
 import { Arrow } from "./Icon";
 import { Privacy } from "./tabs/Privacy";
@@ -115,10 +116,13 @@ export function LiveApp() {
     // Stop everything that could still paint "scanning" and drop the worker: after a crash its
     // Pyodide may be unusable, so the next scan gets a new one.
     const fail = (detail: string) => {
-      clearTimeout(scan.current.timer);
-      clearTimeout(watchdog.current);
       worker.current?.terminate();
       worker.current = null;
+      showFailed(detail);
+    };
+    const showFailed = (detail: string) => {
+      clearTimeout(scan.current.timer);
+      clearTimeout(watchdog.current);
       setStatus({ k: "failed", detail });
     };
     const watch = () => {
@@ -135,10 +139,14 @@ export function LiveApp() {
         else if (m.stage === "decode") scan.current.data.ops = m.ops;
         startTicker();
       } else if (m.type === "result") {
+        const vector = parseVector(m.vector);
+        const over = budgetStop(vector);
+        // nothing dangerous was found, but not everything was analysed: no result page for that
+        if (over && exitCode(vector) === 2) return showFailed(over);
         const d = scan.current.data;
         d.calls = m.calls; d.loaders = m.loaders; if (d.ops == null) d.ops = m.ops;
         scan.current.report = {
-          data: { vector: parseVector(m.vector), bench: bench.current, sarif: m.sarif },
+          data: { vector, bench: bench.current, sarif: m.sarif },
           name: m.name, sample: pending.current.sample, tab: pending.current.tab,
         };
         startTicker();

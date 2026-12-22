@@ -9,6 +9,7 @@ references are to v2.15.0; the 2.5.1 differences are the table's knobs.
 import pickletools
 from dataclasses import dataclass
 
+from loaderlens.budget import Budget, BudgetExceeded
 from loaderlens.decoder import DecodeResult, Op, StopReason
 
 CODES = {o.name: o.code.encode("latin-1")[0] for o in pickletools.opcodes}
@@ -177,9 +178,13 @@ def _type(v: Value) -> str:
 
 class _Walk:
     def __init__(
-        self, spec: WeightsOnly, reader: StorageReader | None, records: frozenset[str]
+        self,
+        spec: WeightsOnly,
+        reader: StorageReader | None,
+        records: frozenset[str],
+        budget: Budget,
     ) -> None:
-        self.spec = spec
+        self.spec, self.budget = spec, budget
         self.reader, self.records = reader, records
         self.trusted: set[int] = set()
         self.stack: list[Value] = []
@@ -391,6 +396,8 @@ class _Walk:
         if not is_tuple:  # serialization.py persistent_load: a tuple id only
             short = _type(pid).rpartition(".")[2]
             raise _Raise("AssertionError", spec.persid_not_tuple.format(type=short))
+        # the record lookup reads the whole key, and one key can serve every persistent id
+        self.budget.spend(sum(len(i[1]) >> 8 for i in items[:5] if type(i[-1]) is str))
         accepted, certain = (
             storage_id(items, self.reader, False, self.records) if self.reader else (False, None)
         )
@@ -406,8 +413,9 @@ def run(
     result: DecodeResult,
     reader: StorageReader | None = None,
     records: frozenset[str] = frozenset(),
+    budget: Budget | None = None,
 ) -> WoRun:
-    walk = _Walk(spec, reader, records)
+    walk = _Walk(spec, reader, records, budget or Budget())
 
     def done(raised: tuple[str, str, int] | None, unanalyzable: str | None) -> WoRun:
         return WoRun(tuple(walk.calls), raised, unanalyzable, frozenset(walk.trusted))
@@ -415,12 +423,17 @@ def run(
     try:
         for op in result.ops:
             walk.pos = op.pos
+            walk.budget.spend()
             if walk.step(op):
                 return done(None, None)
     except _Raise as r:
         return done((r.exc, r.message, walk.pos), None)
     except _Unanalyzable as u:
         return done(None, str(u))
+    except BudgetExceeded as e:
+        return done(None, f"{StopReason.BUDGET.name}: {e}")
     if result.stop_reason is StopReason.INVALID_OPCODE:  # any byte outside the handled set
         return done(("UnpicklingError", "Unsupported operand", walk.pos), None)
+    if result.stop_reason is StopReason.BUDGET:
+        return done(None, f"{StopReason.BUDGET.name}: {result.error}")
     return done(None, f"decoder stopped: {result.stop_reason.name}")

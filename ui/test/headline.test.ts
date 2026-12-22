@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dangerousCallCount, exitCode, headline } from "../src/headline";
+import { dangerousCalls, exitCode, headline } from "../src/headline";
 import type { ProfileVerdict, Severity, VerdictVector } from "../src/types";
 
 function v(worst: Severity, verdicts: Partial<ProfileVerdict>[], not_applicable: string[] = []): VerdictVector {
@@ -63,19 +63,31 @@ describe("exitCode mirrors the CLI", () => {
   it("0 otherwise", () => expect(exitCode(v("LOW", [{ effect: "NONE", outcome: "BLOCKED_BY_LOADER" }]))).toBe(0));
 });
 
-describe("dangerousCallCount counts only risky findings", () => {
+describe("dangerousCalls counts unique callables and the loaders that reach them", () => {
+  const open = { module: "builtins", name: "open", cls: "direct_sink", via: "REDUCE", pos: 1, member: null, pass_no: 1, source: null };
+  it("counts one callable once, however many loaders or calls reach it", () => {
+    const vec = v("CRITICAL", [
+      { effect: "SINK", outcome: "COMPLETES", findings: [open, { ...open, pos: 9 }] },
+      { effect: "SINK", outcome: "COMPLETES", findings: [open, { ...open, module: "os", name: "system" }] },
+      { effect: "NONE", outcome: "BLOCKED_BY_LOADER", findings: [] },
+    ]);
+    expect(dangerousCalls(vec)).toEqual({ calls: 2, loaders: 2 });
+  });
+  it("counts nothing when no loader runs any", () => {
+    expect(dangerousCalls(v("LOW", [{ effect: "NONE", outcome: "BLOCKED_BY_LOADER", findings: [] }]))).toEqual({ calls: 0, loaders: 0 });
+  });
   it("sums sink/unknown findings", () => {
     const vec = v("CRITICAL", [
       { effect: "SINK", outcome: "COMPLETES", findings: [{ module: "builtins", name: "open", cls: "direct_sink", via: "REDUCE", pos: 1, member: null, pass_no: 1, source: null }] },
       { effect: "NONE", outcome: "BLOCKED_BY_LOADER", findings: [] },
     ]);
-    expect(dangerousCallCount(vec)).toBe(1);
+    expect(dangerousCalls(vec)).toEqual({ calls: 1, loaders: 1 });
   });
 });
 
-describe("dangerousCallCount counts a SINK effect even with zero findings", () => {
+describe("dangerousCalls counts a SINK effect even with zero findings", () => {
   it("a SINK profile with no findings still counts as 1", () => {
     const vec = v("CRITICAL", [{ effect: "SINK", outcome: "COMPLETES", findings: [] }]);
-    expect(dangerousCallCount(vec)).toBe(1);
+    expect(dangerousCalls(vec)).toEqual({ calls: 1, loaders: 1 });
   });
 });

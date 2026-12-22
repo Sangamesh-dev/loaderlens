@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from loaderlens import literals
+from loaderlens.budget import Budget, BudgetExceeded
 
 HIGHEST_PROTOCOL = 5  # pickle.HIGHEST_PROTOCOL at CPython v3.12.10; load_proto rejects higher
 _OPCODES = {op.code.encode("latin-1"): op for op in pickletools.opcodes}
@@ -28,6 +29,7 @@ class StopReason(StrEnum):
     TRUNCATED = "TRUNCATED"
     MALFORMED = "MALFORMED"
     OP_BUDGET = "OP_BUDGET"
+    BUDGET = "BUDGET"  # the scan's work budget (budget.py) ran out, here or in the VM
     UNSUPPORTED_PROTOCOL = "UNSUPPORTED_PROTOCOL"
     BUFFER_OPCODE = "BUFFER_OPCODE"
     INVALID_OPCODE = "INVALID_OPCODE"
@@ -122,6 +124,11 @@ def _literal(name: str, line: bytes) -> object:
     return a if type(a) is type(b) and (a == b or a != a and b != b) else None  # nan == nan
 
 
+def number_cost(raw: bytes) -> int:
+    """Budget steps for reading an INT/LONG/FLOAT line, which takes far longer than one step."""
+    return len(raw) >> 5
+
+
 def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, bool]:
     """Return (arg, truncated_after_emit)."""
     name = info.name
@@ -166,8 +173,9 @@ def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, boo
     return arg, False
 
 
-def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult:
+def decode(data: bytes, *, max_ops: int = 1_000_000, budget: Budget | None = None) -> DecodeResult:
     """Decode one pickle stream, up to and including its first STOP. Never executes anything."""
+    budget = budget or Budget()
     ops: list[Op] = []
     f = io.BytesIO(data)
 
@@ -181,6 +189,10 @@ def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult:
             return stop(StopReason.TRUNCATED, "stream ended before STOP")
         if len(ops) >= max_ops:
             return stop(StopReason.OP_BUDGET, f"op budget exceeded ({max_ops})")
+        try:
+            budget.spend()
+        except BudgetExceeded as e:
+            return stop(StopReason.BUDGET, str(e))
         info = _OPCODES.get(code)
         if info is None:
             return stop(StopReason.INVALID_OPCODE, f"invalid opcode {code!r} at {pos}")
@@ -190,6 +202,11 @@ def decode(data: bytes, *, max_ops: int = 1_000_000) -> DecodeResult:
         except _Stop as s:
             return stop(s.reason, f"{s} at {pos}")
         ops.append(Op(info.name, arg, pos, data[start : f.tell()]))
+        if info.name in ("INT", "LONG", "FLOAT"):
+            try:
+                budget.spend(2 * number_cost(ops[-1].raw))  # read once per flavour
+            except BudgetExceeded as e:
+                return stop(StopReason.BUDGET, str(e))
         if truncated:
             return stop(StopReason.TRUNCATED, f"{info.name} line without newline at {pos}")
         if info.name == "STOP":

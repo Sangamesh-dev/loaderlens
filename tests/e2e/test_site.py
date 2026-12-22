@@ -348,6 +348,26 @@ def test_a_scan_exception_shows_the_failed_state_within_two_seconds(page, base_u
     _scan(page, canary)  # and the next scan works
 
 
+def test_a_scan_over_budget_shows_the_failed_state_with_the_reason(page, base_url, tmp_path):
+    # Hashing a tuple that holds the previous one twice, 60 deep, is 2**60 steps: the worker's
+    # budget is what ends this scan, long before the page's 5-minute watchdog.
+    from canaries import torch_zip
+
+    from loaderlens.cli import main
+
+    doubling = b"h\x00h\x00\x86q\x000" * 60
+    path = torch_zip(tmp_path, b"\x80\x02K\x01q\x000" + doubling + b"}h\x00Ns.", name="deep.pt")
+    page.goto(base_url)
+    page.locator("#file-input").set_input_files(str(path))
+    alert = page.get_by_role("alert")
+    alert.wait_for(timeout=SCAN_TIMEOUT)
+    text = alert.inner_text()
+    assert "Scan failed: treat this file as UNANALYZABLE. Do not load it." in text
+    assert "exit code 2" in text and "analysis budget exceeded" in text
+    assert main(["scan", str(path)]) == 2  # the browser and the CLI agree
+    _scan(page, _canary(tmp_path, "after-budget.txt"))  # and the next scan works
+
+
 def test_investigation_drawer(page, base_url):
     page.goto(base_url)
     page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()

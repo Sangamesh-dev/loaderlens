@@ -27,7 +27,7 @@ export function FileCard({ info }: { info: FileInfo }) {
         </dd>
         <dt>Opcodes decoded</dt><dd>{info.opcode_count.toLocaleString("en-US")}</dd>
         <dt>Callable lookups</dt><dd>{info.callable_count.toLocaleString("en-US")}</dd>
-        <dt>Unsupported opcodes</dt>
+        <dt>Opcodes LoaderLens couldn't model</dt>
         <dd>{info.unsupported_ops.length === 0 ? "none met" : (
           <ul class="plain">{info.unsupported_ops.map((o, i) => <li key={i} class="mono">{o}</li>)}</ul>
         )}</dd>

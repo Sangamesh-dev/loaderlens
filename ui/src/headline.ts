@@ -75,11 +75,16 @@ export function headline(v: VerdictVector): Headline {
   return { title: "No dangerous behavior found.", tone: "safe" };
 }
 
-export function dangerousCallCount(v: VerdictVector): number {
-  return v.verdicts.reduce(
-    (n, p) =>
-      n +
-      (p.effect === "SINK" || p.effect === "UNKNOWN_CALLABLE" ? Math.max(1, p.findings.length) : 0),
-    0,
-  );
+// Unique callables outside the allowlists, and how many loaders reach any of them. A risky verdict
+// without findings still counts as one call.
+export function dangerousCalls(v: VerdictVector): { calls: number; loaders: number } {
+  const risky = v.verdicts.filter((p) => p.effect === "SINK" || p.effect === "UNKNOWN_CALLABLE");
+  const names = new Set(risky.flatMap((p) => p.findings.map(calleeOf)));
+  return { calls: risky.length ? Math.max(1, names.size) : 0, loaders: risky.length };
+}
+
+// Why the scan stopped early, when a loader's analysis ran out of budget (profiles.evaluate).
+export function budgetStop(v: VerdictVector): string | undefined {
+  const prefix = "BUDGET: ";
+  return v.verdicts.flatMap((p) => p.notes).find((n) => n.startsWith(prefix))?.slice(prefix.length);
 }

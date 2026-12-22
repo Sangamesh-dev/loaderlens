@@ -146,9 +146,9 @@ def test_each_stream_is_decoded_once(tmp_path: Path, monkeypatch: pytest.MonkeyP
     seen: list[bytes] = []
     real = scan.decode
 
-    def counting(data: bytes):  # type: ignore[no-untyped-def]
+    def counting(data: bytes, **kw):  # type: ignore[no-untyped-def]
         seen.append(data)
-        return real(data)
+        return real(data, **kw)
 
     monkeypatch.setattr(scan, "decode", counting)
     scan_path(torch_zip(tmp_path, clean_state_dict()))
