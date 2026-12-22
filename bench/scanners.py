@@ -2,9 +2,9 @@
 
 Run under bench/.venv by run_bench.py: `python scanners.py <tool> <file>` prints one of
 `detected`, `clean`, or `error` (crash or parse failure). modelaudit-picklescan has no CLI;
-fickling's `--check-safety` CLI returns 0 even on an overt sink and cannot read torch zips, so
-fickling is run through its own Python API (scan_file for raw, scan_zip_archive for zips) — this
-is disclosed in RESULTS.md. picklescan and modelscan are run as their real CLIs from run_bench.
+fickling's `--check-safety` CLI cannot read torch zips, so fickling is run through its own Python
+API (is_likely_safe for raw, scan_zip_archive for zips); RESULTS.md says so and shows both.
+picklescan and modelscan are run as their real CLIs from run_bench.
 """
 
 import sys

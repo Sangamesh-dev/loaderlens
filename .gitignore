@@ -46,3 +46,10 @@ ui/dist-live/
 
 # UI screenshots (regenerable)
 docs/screenshots/
+
+# Local working files
+bench/*_PRIVATE*
+tests/private/
+
+# Local working notes
+.superpowers/

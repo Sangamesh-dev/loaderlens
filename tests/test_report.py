@@ -76,7 +76,7 @@ def test_sarif_reports_unanalyzable_profiles_that_have_no_finding(
 ) -> None:
     # A profile the CLI exits 2 on must still produce a SARIF alert, or code-scanning shows clean.
     monkeypatch.chdir(tmp_path)
-    v = scan_path(write_torch_case(tmp_path / "x.pt", "refused_layout"))
+    v = scan_path(write_torch_case(tmp_path / "x.pt", "duplicate_data_pkl"))
     results = json.loads(to_sarif(v))["runs"][0]["results"]
     un = [r for r in results if r["ruleId"] == "unanalyzable"]
     assert un and all(r["level"] == "warning" for r in un)

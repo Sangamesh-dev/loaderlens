@@ -38,15 +38,26 @@ def _canary(tmp_path: Path, marker: str) -> Path:
     return torch_zip(tmp_path, canary_reduce(Path(marker), via="STACK_GLOBAL"), name="drop.pt")
 
 
+class _PagesHandler(http.server.SimpleHTTPRequestHandler):
+    """Like GitHub project Pages: the site lives under /loaderlens/ and nothing else exists."""
+
+    def send_head(self):
+        if not self.path.startswith("/loaderlens/"):
+            self.send_error(404)
+            return None
+        self.path = self.path.removeprefix("/loaderlens")
+        return super().send_head()
+
+
 @pytest.fixture(scope="session")
 def base_url():
     if not (DIST / "index.html").exists():
         pytest.skip("site/dist not built; run python scripts/build_site.py first")
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(DIST))
+    handler = functools.partial(_PagesHandler, directory=str(DIST))
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
-        yield f"http://127.0.0.1:{httpd.server_address[1]}"
+        yield f"http://127.0.0.1:{httpd.server_address[1]}/loaderlens/"
     finally:
         httpd.shutdown()
 
