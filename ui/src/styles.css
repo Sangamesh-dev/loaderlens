@@ -145,3 +145,18 @@ ol.lim li { margin-bottom: var(--sp-2); }
 .errorstate { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
   padding: var(--sp-4); text-align: center; }
 .errmsg { color: var(--text); font-size: 18px; margin: 0 0 var(--sp-3); }
+
+.live { display: flex; flex-direction: column; gap: var(--sp-3); }
+.dropzone { border: 2px dashed var(--border); border-radius: var(--radius); background: var(--panel);
+  padding: var(--sp-5) var(--sp-4); text-align: center; cursor: pointer; }
+.dropzone.over { border-color: var(--danger); background: var(--panel-2); }
+.dropzone:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.dz-title { font-size: 20px; font-weight: 600; margin: 0 0 var(--sp-1); }
+.dz-sub { color: var(--muted); margin: 0; }
+.dz-link { color: var(--focus); text-decoration: underline; }
+.dz-status { font-size: 18px; margin: 0; }
+.dz-error { color: var(--danger); margin: 0; font-weight: 600; }
+.samples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.samples-label { color: var(--muted); }
+.privacy { color: var(--muted); font-size: 14px; margin: 0; }
+.rescan { margin: 0 0 var(--sp-2); }

@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:live": "vite build --config vite.live.config.ts"
   },
   "dependencies": {
     "@fontsource/geist": "5.3.1",

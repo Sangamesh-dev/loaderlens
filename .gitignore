@@ -38,3 +38,8 @@ ui/dist/
 
 # Generated HTML reports (regenerable via loaderlens scan --html)
 reports/
+
+# Week4 site build output (regenerable via scripts/build_site.py)
+site/dist/
+site/_wheel/
+ui/dist-live/
