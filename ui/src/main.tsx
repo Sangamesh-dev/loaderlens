@@ -6,4 +6,4 @@ import { App } from "./app";
 import { loadData } from "./data";
 
 const root = document.getElementById("app");
-if (root) render(<App data={loadData()} />, root);
+if (root) render(<App initial={loadData()} />, root);

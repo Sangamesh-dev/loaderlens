@@ -51,7 +51,9 @@ export function headline(v: VerdictVector): Headline {
 
 export function dangerousCallCount(v: VerdictVector): number {
   return v.verdicts.reduce(
-    (n, p) => n + (p.effect === "SINK" || p.effect === "UNKNOWN_CALLABLE" ? p.findings.length : 0),
+    (n, p) =>
+      n +
+      (p.effect === "SINK" || p.effect === "UNKNOWN_CALLABLE" ? Math.max(1, p.findings.length) : 0),
     0,
   );
 }

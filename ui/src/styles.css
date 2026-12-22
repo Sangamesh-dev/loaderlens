@@ -138,3 +138,10 @@ ul.lim li { margin-bottom: var(--sp-2); }
 .parrow-head { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 ol.lim { margin: var(--sp-2) 0 0; padding-left: var(--sp-3); }
 ol.lim li { margin-bottom: var(--sp-2); }
+
+.samplebanner { background: var(--chip-unan); color: #fff; border-radius: var(--radius);
+  padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-3); font-weight: 600; }
+.samplebadge { letter-spacing: 0.04em; }
+.errorstate { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: var(--sp-4); text-align: center; }
+.errmsg { color: var(--text); font-size: 18px; margin: 0 0 var(--sp-3); }

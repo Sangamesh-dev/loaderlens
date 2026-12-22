@@ -72,3 +72,10 @@ describe("dangerousCallCount counts only risky findings", () => {
     expect(dangerousCallCount(vec)).toBe(1);
   });
 });
+
+describe("dangerousCallCount counts a SINK effect even with zero findings", () => {
+  it("a SINK profile with no findings still counts as 1", () => {
+    const vec = v("CRITICAL", [{ effect: "SINK", outcome: "COMPLETES", findings: [] }]);
+    expect(dangerousCallCount(vec)).toBe(1);
+  });
+});
