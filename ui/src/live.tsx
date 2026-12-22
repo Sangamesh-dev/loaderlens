@@ -1,8 +1,8 @@
 import { render } from "preact";
-import "@fontsource/geist/400.css";
-import "@fontsource/geist/600.css";
-import "@fontsource/geist-mono/400.css";
-import "@fontsource/geist-mono/600.css";
+import "@fontsource/geist/latin-400.css";
+import "@fontsource/geist/latin-600.css";
+import "@fontsource/geist-mono/latin-400.css";
+import "@fontsource/geist-mono/latin-600.css";
 import "./styles.css";
 import { LiveApp } from "./LiveApp";
 
