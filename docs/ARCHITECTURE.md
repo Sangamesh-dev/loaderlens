@@ -65,10 +65,10 @@ flowchart LR
 flowchart TB
     subgraph entry["Entry points"]
         main["__main__.py<br/>prints version · BUILT"]:::secure
-        cli["cli.py<br/>scan command · PLANNED wk3"]:::planned
+        cli["cli.py<br/>scan command · BUILT wk3"]:::secure
     end
     subgraph core["Detection core: src/loaderlens"]
-        scan["scan.py, new file<br/>runs the profile fan-out · PLANNED wk3"]:::planned
+        scan["scan.py<br/>runs the profile fan-out · BUILT wk3"]:::secure
         profiles["profiles.py<br/>LoaderProfile per row × version × mode, evaluate() · BUILT wk3"]:::secure
         wo["weights_only.py<br/>model of torch's weights-only VM · BUILT wk3"]:::secure
         containers["containers.py<br/>torch zip, matched to real torch · BUILT wk1–2"]:::secure
@@ -76,7 +76,7 @@ flowchart TB
         vm["vm.py<br/>call effects with byte offsets · BUILT wk2"]:::secure
         resolver["resolver.py<br/>classify callables, fold getattr chains · BUILT wk2"]:::secure
         verdict["verdict.py<br/>effect × outcome, VerdictVector · BUILT wk2"]:::secure
-        report["report.py<br/>SARIF + text · PLANNED wk3"]:::planned
+        report["report.py<br/>SARIF + JSON + text · BUILT wk3"]:::secure
     end
     data[("data/sinks.toml, data/profiles.toml<br/>cited sinks, gadgets, allowlists, profiles · BUILT wk2–3")]:::secure
     snapshot[("Wheel snapshot index<br/>JSON, read as data · PLANNED wk2")]:::planned
@@ -120,7 +120,7 @@ Nothing in the detection core calls a real loader or imports a module named in a
 | Module | Owns | Status |
 |---|---|---|
 | `__init__.py` | `__version__ = "0.0.1"` | BUILT |
-| `__main__.py` | `main()` prints the version; registered as the `loaderlens` script in `pyproject.toml`. CLI dispatch moves here or to `cli.py` | BUILT; dispatch PLANNED (week 3) |
+| `__main__.py` | `main()` exits with `cli.main()` (no arguments: prints the version); registered as the `loaderlens` script in `pyproject.toml` | BUILT |
 | `containers.py` | Finding pickle streams exactly as each loader would. Today: `is_torch_zip` (first 4 bytes, matrix T1/T8) and `open_torch_zip`, which follows the record-resolution rules observed against real torch 2.15.0 and 2.5.1 (LOADER_MATRIX "Observed" section) and raises `NotTorchZip` (profile not applicable) or `ContainerError` (UNANALYZABLE). Legacy tar/raw (T3–T5), npz/npy (N1–N3), joblib prefixes (J2), pandas extensions (P1) and nested containers come later | BUILT (torch zip, weeks 1–2); rest PLANNED (weeks 5, 6, 7, 9) |
 | `decoder.py` | Bytes → opcode stream: one stream per call, op budget, a `StopReason` for every stop, never executes. GLOBAL/INST, UNICODE-family and memo operands are parsed from raw bytes as `pickle._Unpickler` reads them (STRING family and PERSID: pickletools, `Op.raw` kept) ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); `pickletools` is only the opcode table | BUILT (weeks 1–2) |
 | `vm.py` | Non-executing symbolic stack/memo machine: `run_streams(results, flavour, limits) -> VMResult` emits a `CallEffect` for every invocation the `c_pickle` or `py_unpickler` flavour would make, every `find_class` lookup, and the stop (a raise the real unpickler makes → `MALFORMED`; a cap → `LIMIT_EXCEEDED`; anything not modelled → `UNMODELLED_OPCODE`). Checked against both real unpicklers by recorder stubs (`tests/test_vm_oracle.py`) | BUILT (week 2, PLAN Task 3) |
@@ -129,9 +129,9 @@ Nothing in the detection core calls a real loader or imports a module named in a
 | `profiles.py` | `load_profiles()`: one `LoaderProfile` per matrix row × version × mode, read from `data/profiles.toml` (every field cites its source line). `evaluate(profile, container, decode_results) -> ProfileVerdict` applies the profile's raise points so only effects before the raise count; `branches()` gives P1's two passes (retry on the five exception types, or when stage-1 resolution is undecidable) and `evaluate()` reports the worse. A `persistent_load` effect is SAFE_ONLY only for the storage id torch's reader accepts, with its record in the zip (LOADER_MATRIX observation 9). Assumption D1: the torch profiles model a process that has only imported torch (LOADER_MATRIX observation 8). Oracle: `tests/test_profiles_oracle.py` against real `torch.load` / `pandas.read_pickle` in both torch venvs, including the benign false-positive gate | BUILT (week 3, Task 5); not yet called by a `scan.py` |
 | `weights_only.py` | A non-executing walk of torch's `_weights_only_unpickler.load` driven by a `[weights_only.*]` table: handled opcodes, the `{sys, os, posix, nt}` blocklist after the name mapping, the default allowlist, the REDUCE/NEWOBJ/BUILD/APPEND/SETITEM/BINPERSID checks and their messages, with the 2.5.1 differences as knobs. Values are tags, nothing is imported | BUILT (week 3, Task 5) |
 | `verdict.py` | `Effect`, `Outcome`, `Severity`, `severity()`, `ProfileVerdict`, `VerdictVector` (ADR 0001, amended) | BUILT (week 2, PLAN Task 2a); findings and the scan mapping PLANNED (week 3, Task 6) |
-| `scan.py` (new file) | Orchestrates: container inventory → profile fan-out → schedule → decode → VM → resolver → verdict | PLANNED (week 3, Tasks 6–7) |
-| `report.py` | Per-loader-path text, JSON and SARIF 2.1.0 | PLANNED (week 3, Task 8) |
-| `cli.py` | `loaderlens scan <file> [--json]` and exit codes | PLANNED (week 3, Task 8) |
+| `scan.py` | `scan_path(path, keys=None, max_raw_bytes=MAX_RAW_BYTES) -> VerdictVector`: container inventory → each profile's own container test (`NotTorchZip` → not applicable; `ContainerError` → UNANALYZABLE; P1: no complete opcode → not applicable, a compression suffix pandas infers → UNANALYZABLE, over the raw-file cap → UNANALYZABLE) → decode cached per stream bytes → `evaluate()`. Findings carry member and byte offset | BUILT (week 3, Task 6; branch `feat/week3-scan`) |
+| `report.py` | `to_text` (one row per profile with its first sink, then not-applicable, then the worst), `to_json` (the full vector), `to_sarif` (one result per profile × finding; ruleId = callable class; the zip member is a child artifact with `region.byteOffset`). Validated offline against the official SARIF 2.1.0 schema in `tests/data/` | BUILT (week 3, Task 8; branch `feat/week3-scan`) |
+| `cli.py` | `loaderlens scan <file> [--json] [--sarif OUT] [--profiles T1,T8]`; exit codes 3 (no profile applies) → 1 (sink or unknown) → 2 (unanalyzable or unreadable) → 0 | BUILT (week 3, Task 8; branch `feat/week3-scan`) |
 | `data/` | Cited TOML seed tables. `sinks.toml`: direct sinks, known gadgets (incl. Hide-and-Seek Table VI) and benign model globals, every entry with a pinned-tag `#Lnn` or paper-table source, shipped in the wheel (`tests/test_packaging.py`). `profiles.toml`: the profiles, the per-version weights-only tables (allowlists read at their source lines and pinned against live `_get_allowed_globals()`), torch's name mapping and the pandas remap map | `sinks.toml` BUILT (week 2, Task 4); `profiles.toml` BUILT (week 3, Task 5) |
 | `tests/canaries.py` | Benign canary pickles built opcode by opcode, plus a torch-zip writer | BUILT (week 1) |
 | `corpus/` | Rules for the benign corpus. No sample binaries are committed; samples are generated in `tmp_path` | BUILT (rules only) |
@@ -723,7 +723,7 @@ flowchart LR
 | Member-name normalisation differs by OS (`\` → `/` only on Windows; NUL truncation everywhere) | Match on stored `ZipInfo.orig_filename` and read by `ZipInfo` ([ADR 0006](adr/0006-raw-member-names-refuse-ambiguity.md)) | `containers` | `test_backslash_names_same_on_windows_and_linux` (simulates both OSes) |
 | Op-count exhaustion | `max_ops` budget (default 1,000,000) → `StopReason.OP_BUDGET` | `decoder.decode` | `test_decode_respects_max_ops`, `test_op_budget_stop_reason` |
 | Truncated, malformed or empty stream | `StopReason` `TRUNCATED` / `MALFORMED` / `INVALID_OPCODE`, ops kept → `UNANALYZABLE` (a sink that ran first still makes it `CRITICAL`) | `decoder.decode`; mapping in `scan` | `test_stop_reasons`, `test_decode_truncated_is_incomplete`, `test_decode_empty_is_incomplete`; mapping TODO week 3 |
-| Huge single argument (e.g. BINBYTES8) exhausting memory | Zip: the member cap bounds it. Raw files: an input-size cap | `containers`; `scan` | Zip: `test_oversized_data_pkl_is_refused`; raw cap TODO week 10 |
+| Huge single argument (e.g. BINBYTES8) exhausting memory | Zip: the member cap bounds it. Raw files: an input-size cap | `containers`; `scan` | Zip: `test_oversized_data_pkl_is_refused`; raw: `test_raw_file_over_the_cap_is_unanalyzable` (`scan.MAX_RAW_BYTES`, 512 MiB; at most cap + 1 bytes are read) |
 | Deep nesting: stack/memo growth, containers inside containers | VM stack, memo and nesting caps → `LIMIT_EXCEEDED`; container depth cap | `vm`; `containers` | TODO week 2 (VM), week 9 (containers) |
 | Protocol > 5 or `NEXT_BUFFER`/`READONLY_BUFFER` read as complete | Stop reasons `UNSUPPORTED_PROTOCOL` / `BUFFER_OPCODE`; never `complete` | `decoder.decode` | `test_stop_reasons` |
 | Parser differential: decoder vs C `_pickle` vs `pickle._Unpickler` on GLOBAL/INST arguments and memo indices | Raw-byte operand parsing ([ADR 0003](adr/0003-raw-byte-argument-parsing.md)); differential oracle against both unpicklers, with their known disagreements listed in `C_DIFFERS` | `decoder` | `test_find_class_arguments_match`, `test_memo_indices_predict_real_lookup` (oracle) |
