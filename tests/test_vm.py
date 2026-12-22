@@ -126,6 +126,10 @@ def test_ext_codes() -> None:
 def test_persistent_ids() -> None:
     assert calls(vm(b"Pabc\n.")) == [("persistent_load", "", "PERSID")]
     assert calls(vm(P2 + bu("abc") + b"Q.")) == [("persistent_load", "", "BINPERSID")]
+    pid = P2 + b"(" + bu("storage") + g("torch", "FloatStorage") + bu("0") + b"K\x01tQ."
+    (e,) = vm(pid).effects  # the id's shape, for the profile to check
+    assert e.const_args is not None and e.const_args[0::2] == ("storage", "0")
+    assert vm(P2 + b"]Q.").effects[0].const_args is None  # not a tuple
 
 
 def test_container_methods_on_objects_are_effects() -> None:

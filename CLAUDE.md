@@ -10,7 +10,7 @@ Rule-based scanners (PickleScan, ModelScan, fickling) miss payloads because they
 2. **Loader-faithful exception and fallback handling**: what the real loader does when a stream is malformed, such as retrying with a second unpickler, falling through to another format, or swallowing the error.
 3. **Callable classification and sink reachability** instead of denylists.
 
-Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `verdict.py` → `report.py`, with `cli.py` on top. Built: `decoder.py` (+ `literals.py`, per-flavour INT/LONG/FLOAT), `containers.py` (torch zip), `vm.py`, `resolver.py` (+ the cited seed table `data/sinks.toml`), the verdict model in `verdict.py`. Stubs: `report.py`, `cli.py`.
+Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `verdict.py` → `report.py`, with `cli.py` on top. Built: `decoder.py` (+ `literals.py`, per-flavour INT/LONG/FLOAT), `containers.py` (torch zip), `vm.py`, `resolver.py` (+ the cited seed table `data/sinks.toml`), the verdict model in `verdict.py`, and `profiles.py` + `weights_only.py` (+ the cited `data/profiles.toml`: T1, T2, T8 × 2, P1, with `evaluate()`). Stubs: `report.py`, `cli.py`.
 
 ## Hard rules (MUST hold in every session)
 
@@ -20,6 +20,10 @@ Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `
 - NEVER call `pickle.load(s)` / `torch.load` / `joblib.load` / `np.load(allow_pickle=True)` / `pandas.read_pickle` on anything except bytes the same test just created, and only in tests marked `@pytest.mark.oracle` (deselected by default). Detection code never calls a real loader.
 - The LLM is never in the detection path. Full verdicts must work with zero LLM calls.
 - Every factual claim in `docs/COMPETITORS.md` and `docs/LOADER_MATRIX.md` needs a citation (URL at a tag, or file:line at a tag) or an `UNVERIFIED` tag. No versions or behaviours from memory. Read library source at a release tag on GitHub; do not pip-install torch/numpy/joblib/pandas to research them.
+
+## Before any merge into master
+
+Spawn ONE fresh reviewer subagent that hasn't seen the session. Its question is always: find any input where LoaderLens reports less than the real loader executes, or reports CLEAN/SAFE where the loader would run non-allowlisted code. (Standing explicit request from the user, 2026-12-21.)
 
 ## Stop and ask the user before
 

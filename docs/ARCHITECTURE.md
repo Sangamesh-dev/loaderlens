@@ -1,6 +1,6 @@
 # LoaderLens architecture
 
-As of the week-2 resolver merge (VM, literals, resolver, `data/sinks.toml`). **BUILT** means the code exists in `src/` and is tested. **PLANNED (week N)** means it is scheduled in [PLAN.md](PLAN.md); anything PLAN.md does not yet schedule says so. Loader behaviour is cited by row id from [LOADER_MATRIX.md](LOADER_MATRIX.md) (T1, P1, J1, …). Decisions are recorded in [adr/](adr/).
+As of the week-3 profiles merge (loader profiles T1, T2, T8 × 2 and P1 in `profiles.py`, `weights_only.py` and `data/profiles.toml`), on top of the week-2 resolver merge. **BUILT** means the code exists in `src/` and is tested. **PLANNED (week N)** means it is scheduled in [PLAN.md](PLAN.md); anything PLAN.md does not yet schedule says so. Loader behaviour is cited by row id from [LOADER_MATRIX.md](LOADER_MATRIX.md) (T1, P1, J1, …). Decisions are recorded in [adr/](adr/).
 
 Diagram legend (all diagrams are Mermaid and use the same palette): blue = user or CI, red = untrusted input or a failure outcome, green = BUILT, orange dashed = PLANNED, grey = external tool or environment.
 
@@ -69,7 +69,8 @@ flowchart TB
     end
     subgraph core["Detection core: src/loaderlens"]
         scan["scan.py, new file<br/>runs the profile fan-out · PLANNED wk3"]:::planned
-        profiles["profiles.py, new file<br/>one LoaderProfile per matrix row · PLANNED wk2"]:::planned
+        profiles["profiles.py<br/>LoaderProfile per row × version × mode, evaluate() · BUILT wk3"]:::secure
+        wo["weights_only.py<br/>model of torch's weights-only VM · BUILT wk3"]:::secure
         containers["containers.py<br/>torch zip, matched to real torch · BUILT wk1–2"]:::secure
         decoder["decoder.py<br/>raw-byte operands, stop reasons · BUILT wk1–2"]:::secure
         vm["vm.py<br/>call effects with byte offsets · BUILT wk2"]:::secure
@@ -77,7 +78,7 @@ flowchart TB
         verdict["verdict.py<br/>effect × outcome, VerdictVector · BUILT wk2"]:::secure
         report["report.py<br/>SARIF + text · PLANNED wk3"]:::planned
     end
-    data[("data/sinks.toml<br/>cited sinks, gadgets, allowlist · BUILT wk2")]:::secure
+    data[("data/sinks.toml, data/profiles.toml<br/>cited sinks, gadgets, allowlists, profiles · BUILT wk2–3")]:::secure
     snapshot[("Wheel snapshot index<br/>JSON, read as data · PLANNED wk2")]:::planned
     subgraph repo["Repository, outside the package"]
         canaries["tests/canaries.py<br/>benign canary builders · BUILT wk1"]:::secure
@@ -96,6 +97,7 @@ flowchart TB
     resolver -.->|"AST read, secondary signal"| snapshot
     resolver -->|"ResolvedCallable"| verdict
     profiles -->|"raise points, fallback passes"| verdict
+    profiles -->|"weights-only rows"| wo
     verdict -->|"VerdictVector"| report
     corpus -->|"rules for"| canaries
     canaries -->|"canary bytes"| bench
@@ -124,12 +126,13 @@ Nothing in the detection core calls a real loader or imports a module named in a
 | `vm.py` | Non-executing symbolic stack/memo machine: `run_streams(results, flavour, limits) -> VMResult` emits a `CallEffect` for every invocation the `c_pickle` or `py_unpickler` flavour would make, every `find_class` lookup, and the stop (a raise the real unpickler makes → `MALFORMED`; a cap → `LIMIT_EXCEEDED`; anything not modelled → `UNMODELLED_OPCODE`). Checked against both real unpicklers by recorder stubs (`tests/test_vm_oracle.py`) | BUILT (week 2, PLAN Task 3) |
 | `resolver.py` | Classifies the resolved callable first, from strings only: `normalize` (posix/nt → os, `__builtin__` → builtins, cPickle/`_pickle` → pickle, copy_reg → copyreg), `classify_name` (full dotted path, the final attribute, and any prefix that is a sink or gadget; the more severe class wins), `resolve(effects)` which folds constant `__import__` / `importlib.import_module` / `getattr` chains through `CallEffect.const_args`, and `classify(effect)`. Never imports (`tests/test_never_imports.py`). Depth-capped reachability second | BUILT (week 2, Task 4); reachability PLANNED (week 8, Task 14) |
 | `scripts/build_snapshot.py` (outside the package) | Downloads the pinned wheels (`pip download --no-deps --only-binary :all:`), reads them as zips, AST-parses the `.py` files and writes a JSON index (module → defined callables → called names). No install, no import; the only code with network access, run by hand | PLANNED (week 2, PLAN Task 4b) |
-| `profiles.py` (new file) | `LoaderProfile` data per matrix row × version × mode | PLANNED (week 2, Task 5) |
+| `profiles.py` | `load_profiles()`: one `LoaderProfile` per matrix row × version × mode, read from `data/profiles.toml` (every field cites its source line). `evaluate(profile, container, decode_results) -> ProfileVerdict` applies the profile's raise points so only effects before the raise count; `branches()` gives P1's two passes (retry on the five exception types, or when stage-1 resolution is undecidable) and `evaluate()` reports the worse. A `persistent_load` effect is SAFE_ONLY only for the storage id torch's reader accepts, with its record in the zip (LOADER_MATRIX observation 9). Assumption D1: the torch profiles model a process that has only imported torch (LOADER_MATRIX observation 8). Oracle: `tests/test_profiles_oracle.py` against real `torch.load` / `pandas.read_pickle` in both torch venvs, including the benign false-positive gate | BUILT (week 3, Task 5); not yet called by a `scan.py` |
+| `weights_only.py` | A non-executing walk of torch's `_weights_only_unpickler.load` driven by a `[weights_only.*]` table: handled opcodes, the `{sys, os, posix, nt}` blocklist after the name mapping, the default allowlist, the REDUCE/NEWOBJ/BUILD/APPEND/SETITEM/BINPERSID checks and their messages, with the 2.5.1 differences as knobs. Values are tags, nothing is imported | BUILT (week 3, Task 5) |
 | `verdict.py` | `Effect`, `Outcome`, `Severity`, `severity()`, `ProfileVerdict`, `VerdictVector` (ADR 0001, amended) | BUILT (week 2, PLAN Task 2a); findings and the scan mapping PLANNED (week 3, Task 6) |
 | `scan.py` (new file) | Orchestrates: container inventory → profile fan-out → schedule → decode → VM → resolver → verdict | PLANNED (week 3, Tasks 6–7) |
 | `report.py` | Per-loader-path text, JSON and SARIF 2.1.0 | PLANNED (week 3, Task 8) |
 | `cli.py` | `loaderlens scan <file> [--json]` and exit codes | PLANNED (week 3, Task 8) |
-| `data/` | Cited TOML seed tables. `sinks.toml`: direct sinks, known gadgets (incl. Hide-and-Seek Table VI) and benign model globals, every entry with a pinned-tag `#Lnn` or paper-table source, shipped in the wheel (`tests/test_packaging.py`). Per-version torch allowlists and the pandas remap map come with the profiles | `sinks.toml` BUILT (week 2, Task 4); profile data PLANNED (Task 5) |
+| `data/` | Cited TOML seed tables. `sinks.toml`: direct sinks, known gadgets (incl. Hide-and-Seek Table VI) and benign model globals, every entry with a pinned-tag `#Lnn` or paper-table source, shipped in the wheel (`tests/test_packaging.py`). `profiles.toml`: the profiles, the per-version weights-only tables (allowlists read at their source lines and pinned against live `_get_allowed_globals()`), torch's name mapping and the pandas remap map | `sinks.toml` BUILT (week 2, Task 4); `profiles.toml` BUILT (week 3, Task 5) |
 | `tests/canaries.py` | Benign canary pickles built opcode by opcode, plus a torch-zip writer | BUILT (week 1) |
 | `corpus/` | Rules for the benign corpus. No sample binaries are committed; samples are generated in `tmp_path` | BUILT (rules only) |
 | `bench/` | Comparison harness against other scanners, plus an ablation run with loader emulation on and off | PLANNED (week 3, Task 9); only a README placeholder today |
@@ -149,7 +152,7 @@ flowchart TB
     dec["Decode<br/>stop reason, partial ops kept"]:::secure
     vm["VM<br/>CallEffect events with byte offsets"]:::secure
     res["Resolver<br/>callable class first, reachability second"]:::secure
-    pv["Verdict per profile<br/>raise point and fallback rules"]:::planned
+    pv["Verdict per profile<br/>raise point and fallback rules · BUILT wk3"]:::secure
     vec["Verdict vector<br/>plus not-applicable list"]:::planned
     outp["SARIF + per-path report"]:::planned
     file --> unpack
@@ -187,11 +190,11 @@ flowchart TB
 
 | Profile key | Matrix row | Container test | Stream schedule | Unpickler flavour | `find_class` restriction | Exception / fallback | Status |
 |---|---|---|---|---|---|---|---|
-| `T1@2.15.0[weights_only=True]` (default) | T1 | first 4 bytes `PK\x03\x04` | one `<prefix>/data.pkl` | torch weights-only VM | allowlist; modules `sys/os/posix/nt` raise; STACK_GLOBAL, INST and OBJ raise "Unsupported operand" | `UnpicklingError` re-raised, no retry. `constants.pkl` → `RuntimeError` | PLANNED (wk2) |
-| `T2@2.15.0[weights_only=False]` | T2 | same as T1 | same | C `_pickle` via `UnpicklerWrapper` | none for security (Storage-name remap only) | errors propagate. `constants.pkl` → `torch.jit.load` | PLANNED (wk2) |
-| `T8@2.5.1[default]` | T8 | same as T1 | same | C `_pickle` (default `weights_only=False`) | none | as T2; no `.safetensors` branch | PLANNED (wk2) |
-| `T8@2.5.1[weights_only=True]` (PLAN calls it `T1@2.5.1`) | T8 | same as T1 | same | torch weights-only VM; allowlist parity with 2.15.0 UNVERIFIED | T1-style | TorchScript → `torch.jit.load` even with `weights_only=True` | PLANNED (wk2) |
-| `P1@3.1.2` | P1 | raw stream (compression by extension: wk7) | one stream, **two passes** | pass 1: C `_pickle`; pass 2: pure-Python `pickle._Unpickler` subclass | pass 2 remaps `(module, name)` via `_class_locations_map` | pass 1 raising `AttributeError`, `ImportError`, `ModuleNotFoundError`, `TypeError` or `ValueError` → `seek(0)` and re-run the whole stream as pass 2 | PLANNED (wk2–3) |
+| `T1@2.15.0[weights_only=True]` (default) | T1 | first 4 bytes `PK\x03\x04` | one `<prefix>/data.pkl` | torch weights-only VM | allowlist; modules `sys/os/posix/nt` raise; STACK_GLOBAL, INST and OBJ raise "Unsupported operand" | `UnpicklingError` re-raised, no retry. `constants.pkl` → `RuntimeError` | BUILT (wk3) |
+| `T2@2.15.0[weights_only=False]` | T2 | same as T1 | same | C `_pickle` via `UnpicklerWrapper` | none for security (Storage-name remap only) | errors propagate. `constants.pkl` → `torch.jit.load` | BUILT (wk3) |
+| `T8@2.5.1[default]` | T8 | same as T1 | same | C `_pickle` (default `weights_only=False`) | none | as T2; no `.safetensors` branch | BUILT (wk3) |
+| `T8@2.5.1[weights_only=True]` (PLAN calls it `T1@2.5.1`) | T8 | same as T1 | same | torch weights-only VM (same 34 opcodes and blocklist as 2.15.0); default allowlist 122 globals vs 2.15.0's 144 (+23 / −1, LOADER_MATRIX T8) | T1-style, but NEWOBJ/BUILD only for `add_safe_globals` types, no SETITEM target check, name mapping only after PROTO 2 | TorchScript → `torch.jit.load` even with `weights_only=True` | BUILT (wk3) |
+| `P1@3.1.2` | P1 | raw stream (compression by extension: wk7) | one stream, **two passes** | pass 1: C `_pickle`; pass 2: pure-Python `pickle._Unpickler` subclass | pass 2 remaps `(module, name)` via `_class_locations_map` | pass 1 raising `AttributeError`, `ImportError`, `ModuleNotFoundError`, `TypeError` or `ValueError` → `seek(0)` and re-run the whole stream as pass 2 | BUILT (wk3); compression PLANNED (wk7) |
 | `T3`/`T4`/`T5` legacy | T3, T4, T5 | tar first, then not-zip raw | up to 5 sequential streams; the first is fully unpickled before the magic check | T3/T4 C `_pickle`; T5 weights-only VM | as T2 / T1 | `TarError` → fall through to raw (T3). T5 tar → `RuntimeError` | PLANNED (wk5) |
 | `N1`–`N3` | N1, N2, N3 | npy magic / zip (`PK\x03\x04` or `PK\x05\x06`) / anything else | one stream per object-dtype array; npz is lazy per key | C `_pickle` | none; default `allow_pickle=False` refuses before unpickling | N3 wraps any `Exception` after earlier opcodes have run | PLANNED (wk6) |
 | `J1`/`J2` | J1, J2 | raw / compressor chosen by magic prefix | outer stream plus **nested inner streams** mid-BUILD, sharing the outer `find_class` | pure-Python `pickle._Unpickler` (`NumpyUnpickler`) | none | `UnicodeDecodeError` → `ValueError` | PLANNED (wk6) |
@@ -239,7 +242,7 @@ sequenceDiagram
     participant C as containers.py, BUILT
     participant D as decoder.py, BUILT
     participant V as vm.py, BUILT
-    participant P as T1 and T2 profiles, PLANNED wk2
+    participant P as T1 and T2 profiles, BUILT wk3
     participant R as resolver.py, BUILT
     U->>S: scan model.pt
     S->>C: open_torch_zip(path)
@@ -275,7 +278,7 @@ sequenceDiagram
     actor U as Developer or CI
     participant S as scan, PLANNED wk3
     participant D as decoder.py and vm.py
-    participant P1 as P1 profile, pandas 3.1.2, PLANNED wk2-3
+    participant P1 as P1 profile, pandas 3.1.2, BUILT wk3
     participant R as resolver.py, BUILT
     U->>S: scan frame.pkl
     S->>D: decode and run the raw stream
@@ -343,15 +346,19 @@ classDiagram
         +tuple~str~ records
     }
     class LoaderProfile {
+        +str key
         +str row
-        +str library
         +str version
         +str mode
         +str container
-        +StreamSchedule schedule
-        +str unpickler
-        +FindClassRule find_class
-        +FallbackRule on_error
+        +str machine
+        +tuple~str~ passes
+        +tuple~str~ retry_on
+        +dict remap
+        +str torchscript
+        +str persistent_load
+        +WeightsOnly weights_only
+        +dict sources
     }
     class CallEffect {
         +str module
@@ -561,42 +568,33 @@ class CallableClass(StrEnum):  # BUILT: src/loaderlens/resolver.py (ADR 0004; PL
 
 
 @dataclass(frozen=True)
-class StreamSchedule:
-    max_streams: int  # 1 for T1/T2/P1; up to 5 for T3
-    nested: Literal["none", "joblib_inner_shares_find_class"]  # J1
-    passes: int  # 2 for P1
+class WeightsOnly:  # BUILT: src/loaderlens/weights_only.py; one per torch version
+    opcodes: frozenset[str]  # the 34 the weights-only Unpickler handles; any other raises
+    blocked_modules: frozenset[str]  # sys, os, posix, nt (checked after the name mapping)
+    allowed: frozenset[str]  # _get_allowed_globals() keys: 144 (2.15.0), 122 (2.5.1)
+    name_mapping: Literal["always", "proto2"]
+    newobj_allowlist: bool  # 2.15.0: NEWOBJ of any allowed class; 2.5.1: Parameter only
+    build_allowlist: bool
+    setitem_check: bool  # 2.15.0 only
+    persid_rejects: Literal["not_tuple_or_int", "int"]
+    # plus the message knobs (builtins_shown, persid_typename_shown, ...) and sources
 
 
 @dataclass(frozen=True)
-class FindClassRule:
-    allowed_globals: frozenset[tuple[str, str]] | None  # None = unrestricted
-    blocked_modules: frozenset[str]  # T1: sys, os, posix, nt
-    unsupported_opcodes: frozenset[str]  # T1: STACK_GLOBAL, INST, OBJ, ...
-    remap: dict[tuple[str, str], tuple[str, str]] | None  # P1 pass 2: _class_locations_map
-
-
-@dataclass(frozen=True)
-class FallbackRule:
-    retry_on: frozenset[
-        str
-    ]  # P1: AttributeError, ImportError, ModuleNotFoundError, TypeError, ValueError
-    retry_unpickler: Literal["c_pickle", "py_unpickler", "torch_weights_only"] | None
-    torchscript: Literal[
-        "jit_load", "raise", "n/a"
-    ]  # T1@2.15.0 raise; T2 and T8 (every mode) jit_load
-
-
-@dataclass(frozen=True)
-class LoaderProfile:  # PLAN Task 5; one per matrix row x version x mode
+class LoaderProfile:  # BUILT: src/loaderlens/profiles.py (PLAN Task 5); one per row x version x mode
+    key: str  # "T1@2.15.0[weights_only=True]"
     row: str
-    library: str
     version: str
-    mode: str  # e.g. "weights_only=True"
-    container: Literal["torch_zip", "torch_legacy", "npy", "npz", "joblib", "raw"]
-    schedule: StreamSchedule
-    unpickler: Literal["c_pickle", "py_unpickler", "torch_weights_only"]
-    find_class: FindClassRule
-    on_error: FallbackRule
+    mode: str  # "weights_only=True", "default", ...
+    container: Literal["torch_zip", "raw"]  # more with weeks 5-7
+    machine: Literal["weights_only", "pickle"]
+    persistent_load: Literal["torch_storage", "none"]
+    sources: dict[str, str]  # field -> citation (URL at a tag #L, or paper table)
+    torchscript: Literal["raise", "jit_load"] | None = None
+    passes: tuple[str, ...] = ()  # VM flavours in order: P1 ("c_pickle", "py_unpickler")
+    retry_on: tuple[str, ...] = ()  # P1: AttributeError, ImportError, ModuleNotFoundError, ...
+    remap: dict[tuple[str, str], tuple[str, str]] | None = None  # P1 pass 2: _class_locations_map
+    weights_only: WeightsOnly | None = None
 
 
 @dataclass(frozen=True)
@@ -662,7 +660,7 @@ class PassResult:  # PLAN Tasks 6 and 7
 | `Effect`, `Outcome`, `Severity`, `severity`, `ProfileVerdict`, `VerdictVector` | `verdict.py` | BUILT (week 2) |
 | `CallEffect`, `VMResult(effects, stop, stop_pos, globals, error)`, `Limits`, `run_streams` | `vm.py` | BUILT (week 2, Task 3) |
 | `CallableClass`, `ResolvedCallable`, `normalize`, `classify_name`, `resolve`, `classify`, `load_seed_entries` | `resolver.py` | BUILT (week 2, Task 4); `reach_path` PLANNED (Task 14) |
-| `LoaderProfile`, `StreamSchedule`, `FindClassRule`, `FallbackRule` | `profiles.py` | PLANNED (Task 5) |
+| `LoaderProfile`, `WeightsOnly` | `profiles.py`, `weights_only.py` | BUILT (week 3, Task 5) |
 | `PassResult` | `scan.py` | PLANNED (Tasks 6, 7) |
 
 ## 7. Trust boundaries & the tool's own threat model
@@ -846,7 +844,7 @@ flowchart LR
 Each risk names the PLAN week it must be resolved in. Resolved on 2026-12-21 (week 2): the verdict-model drift across SCOPE/PLAN/CLAUDE (ADR 0001 amended, docs synced), loader-faithful decoder operands and stop reasons (ADR 0003), stored member names and the NotTorchZip/ContainerError split in `containers`, the two oracle venvs, and the missing SARIF, ablation and snapshot tasks in PLAN.
 
 - **Oracle coverage gaps (week 2, Task 5; week 9, Task 15).**
-  - T8's allowlist parity with 2.15.0 is UNVERIFIED.
+  - Weights-only verdicts assume a process that has only imported torch (D1, LOADER_MATRIX observation 8). A process that registered more safe globals (e.g. imported `torch.distributed.tensor`) can load files reported BLOCKED_BY_LOADER; it never runs more than reported.
   - Torch's zip record resolution is now observed (LOADER_MATRIX "Observed" section), but the C++ reader was not read, so the rules are only as general as the 23 crafted layouts. Layouts where torch's pick moves (duplicates, case variants) are refused rather than modelled.
   - The decoder differential ran on one CPython (3.12.10, Windows). C vs Python disagreements found so far are pinned in `C_DIFFERS`; other CPython versions are untested.
 - **Profiles must consume the new decoder and container signals (week 2–3, Tasks 3, 5, 6).** C `_pickle` rejects two inputs that `pickle._Unpickler` resolves (an empty module line; a last line with no newline). A profile using C `_pickle` (T2, T8, P1 pass 1) must treat those as a raise, not as a resolved global. STRING-family operands keep `pickletools`' decoding; profiles that need another encoding re-decode `Op.raw`.

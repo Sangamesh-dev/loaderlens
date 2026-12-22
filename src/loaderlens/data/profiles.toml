@@ -1,0 +1,593 @@
+# Loader profiles (PLAN Task 5): one per docs/LOADER_MATRIX.md row x version x mode.
+# Read as data with tomllib by loaderlens/profiles.py; nothing here is imported or resolved.
+# Every field of a profile has its citation in that profile's `sources` table (a URL at a tag,
+# with #L lines). tests/test_profiles.py fails on a field without one.
+#
+# Profile assumption (D1): every torch profile models a process that has only imported torch.
+# torch.serialization.add_safe_globals is process state. `import torch` itself registers the
+# _mesh_layout names (`user_allowed`: distributed/__init__.py#L167 -> device_mesh.py#L75), and a
+# process that has also imported torch.distributed.tensor allows the DTensor names too
+# (https://github.com/pytorch/pytorch/blob/v2.15.0/torch/distributed/tensor/__init__.py#L61-L73). Such a process may load what a
+# profile reports as BLOCKED_BY_LOADER; it never runs more than a profile reports, since those
+# names are torch's own constructors. Pinned both ways: tests/test_profiles_oracle.py (dtensor).
+
+[[profile]]
+key = "T1@2.15.0[weights_only=True]"
+row = "T1"  # matrix: T1
+version = "2.15.0"
+mode = "weights_only=True"
+container = "torch_zip"
+machine = "weights_only"
+weights_only = "torch-2.15.0"
+torchscript = "raise"
+persistent_load = "torch_storage"
+storage_reader = "torch-2.15.0"
+
+[profile.sources]
+storage_reader = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2186-L2228"
+container = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1567"
+machine = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1604-L1615"
+weights_only = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L320-L583"
+torchscript = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1574-L1586"
+persistent_load = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2186-L2228"
+
+[[profile]]
+key = "T2@2.15.0[weights_only=False]"
+row = "T2"  # matrix: T2
+version = "2.15.0"
+mode = "weights_only=False"
+container = "torch_zip"
+machine = "pickle"
+passes = ["c_pickle"]
+torchscript = "jit_load"
+persistent_load = "torch_storage"
+storage_reader = "torch-2.15.0"
+
+[profile.sources]
+storage_reader = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2186-L2228"
+container = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1567"
+machine = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1616-L1623"
+passes = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2238-L2260"
+torchscript = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1587-L1588"
+persistent_load = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2186-L2228"
+
+[[profile]]
+key = "T8@2.5.1[default]"
+row = "T8"  # matrix: T8
+version = "2.5.1"
+mode = "default"
+container = "torch_zip"
+machine = "pickle"
+passes = ["c_pickle"]
+torchscript = "jit_load"
+persistent_load = "torch_storage"
+storage_reader = "torch-2.5.1"
+
+[profile.sources]
+storage_reader = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1794-L1816"
+container = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1320"
+machine = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1272-L1273"
+passes = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1826-L1848"
+torchscript = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1327-L1335"
+persistent_load = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1794-L1816"
+
+[[profile]]
+key = "T8@2.5.1[weights_only=True]"
+row = "T8"  # matrix: T8
+version = "2.5.1"
+mode = "weights_only=True"
+container = "torch_zip"
+machine = "weights_only"
+weights_only = "torch-2.5.1"
+torchscript = "jit_load"
+persistent_load = "torch_storage"
+storage_reader = "torch-2.5.1"
+
+[profile.sources]
+storage_reader = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1794-L1816"
+container = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1320"
+machine = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1349-L1359"
+weights_only = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L214-L412"
+torchscript = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1327-L1335"
+persistent_load = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1794-L1816"
+
+[[profile]]
+key = "P1@3.1.2"
+row = "P1"  # matrix: P1
+version = "3.1.2"
+mode = "default"
+container = "raw"
+machine = "pickle"
+passes = ["c_pickle", "py_unpickler"]
+retry_on = ["AttributeError", "ImportError", "ModuleNotFoundError", "TypeError", "ValueError"]
+remap = "pandas-3.1.2"
+persistent_load = "none"
+
+[profile.sources]
+container = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L235-L241"
+machine = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L242-L254"
+passes = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L248-L254"
+retry_on = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L228-L234"
+remap = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/compat/pickle_compat.py#L70-L74"
+persistent_load = "https://github.com/python/cpython/blob/v3.12.10/Modules/_pickle.c#L6119-L6141"
+
+[weights_only."torch-2.15.0"]
+name_mapping = "always"
+builtins_shown = "stripped"
+dtensor_globals = [
+  "torch.distributed.device_mesh.DeviceMesh",
+  "torch.distributed.tensor._dtensor_spec.DTensorSpec",
+  "torch.distributed.tensor._dtensor_spec.TensorMeta",
+  "torch.distributed.tensor.DTensor",
+  "torch.distributed.tensor.placement_types.Partial",
+  "torch.distributed.tensor.placement_types.Replicate",
+  "torch.distributed.tensor.placement_types.Shard",
+]
+newobj_allowlist = true
+build_allowlist = true
+setitem_check = true
+persid_rejects = "not_tuple_or_int"
+persid_not_tuple = "saved_id must be a tuple, got {type}"
+persid_typename_shown = "type"  # f"... but got {type(pid[0])}"
+# add_safe_globals calls that `import torch` itself makes (torch/distributed/__init__.py#L167 imports
+# device_mesh); importing torch.distributed.tensor adds the DTensor names (process state: not modelled)
+user_allowed = ["torch.distributed._mesh_layout._FlatLayout", "torch.distributed._mesh_layout._MeshLayout"]
+encoding = "utf-8"
+opcodes = [
+  "GLOBAL",
+  "NEWOBJ",
+  "REDUCE",
+  "BUILD",
+  "APPEND",
+  "APPENDS",
+  "SETITEM",
+  "SETITEMS",
+  "MARK",
+  "TUPLE",
+  "TUPLE1",
+  "TUPLE2",
+  "TUPLE3",
+  "NONE",
+  "NEWFALSE",
+  "NEWTRUE",
+  "EMPTY_TUPLE",
+  "EMPTY_LIST",
+  "EMPTY_DICT",
+  "EMPTY_SET",
+  "BININT",
+  "BININT1",
+  "BININT2",
+  "BINFLOAT",
+  "BINUNICODE",
+  "SHORT_BINSTRING",
+  "BINPERSID",
+  "BINGET",
+  "LONG_BINGET",
+  "BINPUT",
+  "LONG_BINPUT",
+  "LONG1",
+  "PROTO",
+  "STOP",
+]
+blocked_modules = ["sys", "os", "posix", "nt"]
+allowed_globals = [
+  "_codecs.encode",
+  "builtins.bytearray",
+  "builtins.complex",
+  "builtins.set",
+  "collections.Counter",
+  "collections.OrderedDict",
+  "torch.BFloat16Storage",
+  "torch.BFloat16Tensor",
+  "torch.BoolStorage",
+  "torch.BoolTensor",
+  "torch.ByteStorage",
+  "torch.ByteTensor",
+  "torch.CharStorage",
+  "torch.CharTensor",
+  "torch.ComplexDoubleStorage",
+  "torch.ComplexFloatStorage",
+  "torch.DoubleStorage",
+  "torch.DoubleTensor",
+  "torch.FloatStorage",
+  "torch.FloatTensor",
+  "torch.HalfStorage",
+  "torch.HalfTensor",
+  "torch.IntStorage",
+  "torch.IntTensor",
+  "torch.LongStorage",
+  "torch.LongTensor",
+  "torch.QInt32Storage",
+  "torch.QInt8Storage",
+  "torch.QUInt2x4Storage",
+  "torch.QUInt4x2Storage",
+  "torch.QUInt8Storage",
+  "torch.ShortStorage",
+  "torch.ShortTensor",
+  "torch.Size",
+  "torch.Tensor",
+  "torch._tensor._rebuild_from_type_v2",
+  "torch._utils._rebuild_device_tensor_from_cpu_tensor",
+  "torch._utils._rebuild_device_tensor_from_numpy",
+  "torch._utils._rebuild_meta_tensor_no_storage",
+  "torch._utils._rebuild_parameter",
+  "torch._utils._rebuild_parameter_with_state",
+  "torch._utils._rebuild_qtensor",
+  "torch._utils._rebuild_sparse_tensor",
+  "torch._utils._rebuild_tensor",
+  "torch._utils._rebuild_tensor_v2",
+  "torch._utils._rebuild_tensor_v3",
+  "torch._utils._rebuild_wrapper_subclass",
+  "torch.bcomplex32",
+  "torch.bfloat16",
+  "torch.bits16",
+  "torch.bits1x8",
+  "torch.bits2x4",
+  "torch.bits4x2",
+  "torch.bits8",
+  "torch.bool",
+  "torch.complex128",
+  "torch.complex32",
+  "torch.complex64",
+  "torch.cuda.BFloat16Storage",
+  "torch.cuda.BFloat16Tensor",
+  "torch.cuda.BoolStorage",
+  "torch.cuda.BoolTensor",
+  "torch.cuda.ByteStorage",
+  "torch.cuda.ByteTensor",
+  "torch.cuda.CharStorage",
+  "torch.cuda.CharTensor",
+  "torch.cuda.ComplexDoubleStorage",
+  "torch.cuda.ComplexFloatStorage",
+  "torch.cuda.DoubleStorage",
+  "torch.cuda.DoubleTensor",
+  "torch.cuda.FloatStorage",
+  "torch.cuda.FloatTensor",
+  "torch.cuda.HalfStorage",
+  "torch.cuda.HalfTensor",
+  "torch.cuda.IntStorage",
+  "torch.cuda.IntTensor",
+  "torch.cuda.LongStorage",
+  "torch.cuda.LongTensor",
+  "torch.cuda.ShortStorage",
+  "torch.cuda.ShortTensor",
+  "torch.cuda.sparse.BFloat16Tensor",
+  "torch.cuda.sparse.ByteTensor",
+  "torch.cuda.sparse.CharTensor",
+  "torch.cuda.sparse.DoubleTensor",
+  "torch.cuda.sparse.FloatTensor",
+  "torch.cuda.sparse.HalfTensor",
+  "torch.cuda.sparse.IntTensor",
+  "torch.cuda.sparse.LongTensor",
+  "torch.cuda.sparse.ShortTensor",
+  "torch.device",
+  "torch.float16",
+  "torch.float32",
+  "torch.float4_e2m1fn_x2",
+  "torch.float64",
+  "torch.float8_e4m3fn",
+  "torch.float8_e4m3fnuz",
+  "torch.float8_e5m2",
+  "torch.float8_e5m2fnuz",
+  "torch.float8_e8m0fnu",
+  "torch.int1",
+  "torch.int16",
+  "torch.int2",
+  "torch.int3",
+  "torch.int32",
+  "torch.int4",
+  "torch.int5",
+  "torch.int6",
+  "torch.int64",
+  "torch.int7",
+  "torch.int8",
+  "torch.nn.parameter.Parameter",
+  "torch.per_channel_affine",
+  "torch.per_channel_affine_float_qparams",
+  "torch.per_channel_symmetric",
+  "torch.per_tensor_affine",
+  "torch.per_tensor_symmetric",
+  "torch.qint32",
+  "torch.qint8",
+  "torch.quint2x4",
+  "torch.quint4x2",
+  "torch.quint8",
+  "torch.serialization._get_layout",
+  "torch.sparse.BFloat16Tensor",
+  "torch.sparse.ByteTensor",
+  "torch.sparse.CharTensor",
+  "torch.sparse.DoubleTensor",
+  "torch.sparse.FloatTensor",
+  "torch.sparse.HalfTensor",
+  "torch.sparse.IntTensor",
+  "torch.sparse.LongTensor",
+  "torch.sparse.ShortTensor",
+  "torch.storage.TypedStorage",
+  "torch.storage.UntypedStorage",
+  "torch.uint1",
+  "torch.uint16",
+  "torch.uint2",
+  "torch.uint3",
+  "torch.uint32",
+  "torch.uint4",
+  "torch.uint5",
+  "torch.uint6",
+  "torch.uint64",
+  "torch.uint7",
+  "torch.uint8",
+]
+
+[weights_only."torch-2.15.0".sources]
+opcodes = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L330-L583"
+blocked_modules = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L80-L85"
+allowed_globals = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L179-L232"
+name_mapping = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L235-L244"
+builtins_shown = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L362-L377"
+dtensor_globals = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L348-L361"
+newobj_allowlist = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L380-L402"
+build_allowlist = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L420-L460"
+setitem_check = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L478-L486"
+persid_rejects = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L535-L550"
+persid_not_tuple = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2186-L2190"
+persid_typename_shown = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_weights_only_unpickler.py#L547-L548"
+user_allowed = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/distributed/device_mesh.py#L75"
+encoding = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L1532"
+
+[weights_only."torch-2.5.1"]
+name_mapping = "proto2"
+builtins_shown = "full"
+dtensor_globals = []
+newobj_allowlist = false
+build_allowlist = false
+setitem_check = false
+persid_rejects = "int"
+persid_not_tuple = ""
+persid_typename_shown = "value"  # f"... but got {pid[0]}"
+user_allowed = []  # observed: empty after `import torch` (tests/test_profiles_oracle.py)
+encoding = "utf-8"
+opcodes = [
+  "GLOBAL",
+  "NEWOBJ",
+  "REDUCE",
+  "BUILD",
+  "APPEND",
+  "APPENDS",
+  "SETITEM",
+  "SETITEMS",
+  "MARK",
+  "TUPLE",
+  "TUPLE1",
+  "TUPLE2",
+  "TUPLE3",
+  "NONE",
+  "NEWFALSE",
+  "NEWTRUE",
+  "EMPTY_TUPLE",
+  "EMPTY_LIST",
+  "EMPTY_DICT",
+  "EMPTY_SET",
+  "BININT",
+  "BININT1",
+  "BININT2",
+  "BINFLOAT",
+  "BINUNICODE",
+  "SHORT_BINSTRING",
+  "BINPERSID",
+  "BINGET",
+  "LONG_BINGET",
+  "BINPUT",
+  "LONG_BINPUT",
+  "LONG1",
+  "PROTO",
+  "STOP",
+]
+blocked_modules = ["sys", "os", "posix", "nt"]
+allowed_globals = [
+  "_codecs.encode",
+  "builtins.bytearray",
+  "collections.Counter",
+  "collections.OrderedDict",
+  "torch.BFloat16Storage",
+  "torch.BFloat16Tensor",
+  "torch.BoolStorage",
+  "torch.BoolTensor",
+  "torch.ByteStorage",
+  "torch.ByteTensor",
+  "torch.CharStorage",
+  "torch.CharTensor",
+  "torch.ComplexDoubleStorage",
+  "torch.ComplexFloatStorage",
+  "torch.DoubleStorage",
+  "torch.DoubleTensor",
+  "torch.FloatStorage",
+  "torch.FloatTensor",
+  "torch.HalfStorage",
+  "torch.HalfTensor",
+  "torch.IntStorage",
+  "torch.IntTensor",
+  "torch.LongStorage",
+  "torch.LongTensor",
+  "torch.QInt32Storage",
+  "torch.QInt8Storage",
+  "torch.QUInt2x4Storage",
+  "torch.QUInt4x2Storage",
+  "torch.QUInt8Storage",
+  "torch.ShortStorage",
+  "torch.ShortTensor",
+  "torch.Size",
+  "torch.Tensor",
+  "torch._tensor._rebuild_from_type_v2",
+  "torch._utils._rebuild_device_tensor_from_numpy",
+  "torch._utils._rebuild_meta_tensor_no_storage",
+  "torch._utils._rebuild_nested_tensor",
+  "torch._utils._rebuild_parameter",
+  "torch._utils._rebuild_parameter_with_state",
+  "torch._utils._rebuild_qtensor",
+  "torch._utils._rebuild_sparse_tensor",
+  "torch._utils._rebuild_tensor",
+  "torch._utils._rebuild_tensor_v2",
+  "torch._utils._rebuild_tensor_v3",
+  "torch._utils._rebuild_wrapper_subclass",
+  "torch.bfloat16",
+  "torch.bits16",
+  "torch.bits1x8",
+  "torch.bits2x4",
+  "torch.bits4x2",
+  "torch.bits8",
+  "torch.bool",
+  "torch.complex128",
+  "torch.complex32",
+  "torch.complex64",
+  "torch.cuda.BFloat16Storage",
+  "torch.cuda.BFloat16Tensor",
+  "torch.cuda.BoolStorage",
+  "torch.cuda.BoolTensor",
+  "torch.cuda.ByteStorage",
+  "torch.cuda.ByteTensor",
+  "torch.cuda.CharStorage",
+  "torch.cuda.CharTensor",
+  "torch.cuda.ComplexDoubleStorage",
+  "torch.cuda.ComplexFloatStorage",
+  "torch.cuda.DoubleStorage",
+  "torch.cuda.DoubleTensor",
+  "torch.cuda.FloatStorage",
+  "torch.cuda.FloatTensor",
+  "torch.cuda.HalfStorage",
+  "torch.cuda.HalfTensor",
+  "torch.cuda.IntStorage",
+  "torch.cuda.IntTensor",
+  "torch.cuda.LongStorage",
+  "torch.cuda.LongTensor",
+  "torch.cuda.ShortStorage",
+  "torch.cuda.ShortTensor",
+  "torch.cuda.sparse.BFloat16Tensor",
+  "torch.cuda.sparse.ByteTensor",
+  "torch.cuda.sparse.CharTensor",
+  "torch.cuda.sparse.DoubleTensor",
+  "torch.cuda.sparse.FloatTensor",
+  "torch.cuda.sparse.HalfTensor",
+  "torch.cuda.sparse.IntTensor",
+  "torch.cuda.sparse.LongTensor",
+  "torch.cuda.sparse.ShortTensor",
+  "torch.device",
+  "torch.float16",
+  "torch.float32",
+  "torch.float64",
+  "torch.float8_e4m3fn",
+  "torch.float8_e4m3fnuz",
+  "torch.float8_e5m2",
+  "torch.float8_e5m2fnuz",
+  "torch.int16",
+  "torch.int32",
+  "torch.int64",
+  "torch.int8",
+  "torch.nn.parameter.Parameter",
+  "torch.per_channel_affine",
+  "torch.per_channel_affine_float_qparams",
+  "torch.per_channel_symmetric",
+  "torch.per_tensor_affine",
+  "torch.per_tensor_symmetric",
+  "torch.qint32",
+  "torch.qint8",
+  "torch.quint2x4",
+  "torch.quint4x2",
+  "torch.quint8",
+  "torch.serialization._get_layout",
+  "torch.sparse.BFloat16Tensor",
+  "torch.sparse.ByteTensor",
+  "torch.sparse.CharTensor",
+  "torch.sparse.DoubleTensor",
+  "torch.sparse.FloatTensor",
+  "torch.sparse.HalfTensor",
+  "torch.sparse.IntTensor",
+  "torch.sparse.LongTensor",
+  "torch.sparse.ShortTensor",
+  "torch.storage.TypedStorage",
+  "torch.storage.UntypedStorage",
+  "torch.uint8",
+]
+
+[weights_only."torch-2.5.1".sources]
+opcodes = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L224-L412"
+blocked_modules = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L77-L82"
+allowed_globals = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L158-L203"
+name_mapping = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L235-L239"
+builtins_shown = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L249-L254"
+dtensor_globals = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L230-L254"
+newobj_allowlist = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L255-L266"
+build_allowlist = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L278-L298"
+setitem_check = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L315-L321"
+persid_rejects = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L370-L385"
+persid_not_tuple = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1794-L1795"
+persid_typename_shown = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L382-L384"
+user_allowed = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_weights_only_unpickler.py#L86"
+encoding = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1317"
+
+[torch_name_mapping]
+# torch/_utils.py IMPORT_MAPPING / NAME_MAPPING, identical at v2.15.0 and v2.5.1
+sources = [
+  "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/_utils.py#L1122-L1160",
+  "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/_utils.py#L981-L1019",
+]
+import_mapping = { "__builtin__" = "builtins", "copy_reg" = "copyreg", "Queue" = "queue", "repr" = "reprlib", "_abcoll" = "collections.abc", "UserDict" = "collections", "UserList" = "collections", "UserString" = "collections", "whichdb" = "dbm", "StringIO" = "io", "cStringIO" = "io" }
+name_mapping = [
+  ["__builtin__", "xrange", "builtins", "range"],
+  ["__builtin__", "reduce", "functools", "reduce"],
+  ["__builtin__", "intern", "sys", "intern"],
+  ["__builtin__", "unichr", "builtins", "chr"],
+  ["__builtin__", "unicode", "builtins", "str"],
+  ["__builtin__", "long", "builtins", "int"],
+  ["itertools", "izip", "builtins", "zip"],
+  ["itertools", "imap", "builtins", "map"],
+  ["itertools", "ifilter", "builtins", "filter"],
+  ["itertools", "ifilterfalse", "itertools", "filterfalse"],
+  ["itertools", "izip_longest", "itertools", "zip_longest"],
+  ["UserDict", "IterableUserDict", "collections", "UserDict"],
+  ["UserList", "UserList", "collections", "UserList"],
+  ["UserString", "UserString", "collections", "UserString"],
+  ["__builtin__", "basestring", "builtins", "str"],
+  ["exceptions", "StandardError", "builtins", "Exception"],
+  ["UserDict", "UserDict", "collections", "UserDict"],
+]
+
+[remap."pandas-3.1.2"]
+# pandas/compat/pickle_compat.py _class_locations_map: pass 2 find_class rewrites (module, name)
+source = "https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/compat/pickle_compat.py#L36-L65"
+map = [
+  ["pandas.core.internals.blocks", "new_block", "pandas._libs.internals", "_unpickle_block"],
+  ["pandas._libs.tslibs.nattype", "__nat_unpickle", "pandas._libs.tslibs.nattype", "_nat_unpickle"],
+  ["pandas.core.indexes.numeric", "Int64Index", "pandas.core.indexes.base", "Index"],
+  ["pandas.core.indexes.numeric", "UInt64Index", "pandas.core.indexes.base", "Index"],
+  ["pandas.core.indexes.numeric", "Float64Index", "pandas.core.indexes.base", "Index"],
+  ["pandas.core.arrays.sparse.dtype", "SparseDtype", "pandas.core.dtypes.dtypes", "SparseDtype"],
+]
+
+# torch's storage reader (persistent_load in _load) and the find_class that feeds it, at v2.15.0.
+# A persistent_load effect is SAFE_ONLY only for the id this reader accepts:
+#   (typename "storage", storage type, key: str, location: str, numel: int) and data/<key> exists
+[storage_reader."torch-2.15.0"]
+legacy_names = ["DoubleStorage", "FloatStorage", "HalfStorage", "LongStorage", "IntStorage", "ShortStorage", "CharStorage", "ByteStorage", "BoolStorage", "BFloat16Storage", "ComplexDoubleStorage", "ComplexFloatStorage", "QInt8Storage", "QInt32Storage", "QUInt8Storage", "QUInt4x2Storage", "QUInt2x4Storage"]  # find_class -> StorageType(name), any module
+untyped = ["torch.UntypedStorage", "torch.storage.UntypedStorage"]  # `storage_type is torch.UntypedStorage`
+
+[storage_reader."torch-2.15.0".sources]
+legacy_names = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/storage.py#L572-L596"
+untyped = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2199-L2202"
+typename = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2191-L2197"
+unpack = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2198"
+record = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2119-L2120"
+find_class = "https://github.com/pytorch/pytorch/blob/v2.15.0/torch/serialization.py#L2242-L2246"
+
+# torch's storage reader (persistent_load in _load) and the find_class that feeds it, at v2.5.1.
+# A persistent_load effect is SAFE_ONLY only for the id this reader accepts:
+#   (typename "storage", storage type, key: str, location: str, numel: int) and data/<key> exists
+[storage_reader."torch-2.5.1"]
+legacy_names = ["DoubleStorage", "FloatStorage", "HalfStorage", "LongStorage", "IntStorage", "ShortStorage", "CharStorage", "ByteStorage", "BoolStorage", "BFloat16Storage", "ComplexDoubleStorage", "ComplexFloatStorage", "QInt8Storage", "QInt32Storage", "QUInt8Storage", "QUInt4x2Storage", "QUInt2x4Storage"]  # find_class -> StorageType(name), any module
+untyped = ["torch.UntypedStorage", "torch.storage.UntypedStorage"]  # `storage_type is torch.UntypedStorage`
+
+[storage_reader."torch-2.5.1".sources]
+legacy_names = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/storage.py#L542-L566"
+untyped = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1803-L1806"
+typename = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1796-L1801"
+unpack = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1802"
+record = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1762-L1763"
+find_class = "https://github.com/pytorch/pytorch/blob/v2.5.1/torch/serialization.py#L1830-L1834"
