@@ -1,10 +1,11 @@
-"""Entry point for `python -m loaderlens`: prints the version."""
+"""Entry point for `python -m loaderlens` and the `loaderlens` script: see cli.py. With no
+arguments it prints the version."""
 
-from loaderlens import __version__
+from loaderlens.cli import main as cli_main
 
 
 def main() -> None:
-    print(__version__)
+    raise SystemExit(cli_main())
 
 
 if __name__ == "__main__":

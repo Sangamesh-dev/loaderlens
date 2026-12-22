@@ -20,7 +20,7 @@ MAX_RAW_BYTES = MAX_MEMBER_BYTES  # ARCHITECTURE threat table: the raw-file inpu
 
 
 def select(keys: Sequence[str] | None) -> list[LoaderProfile]:
-    """Profiles by full key or by matrix row id (T8 is both of its modes), in profiles.toml order."""
+    """Profiles by full key or by matrix row id (T8 is both modes), in profiles.toml order."""
     profiles = list(load_profiles().values())
     if keys is None:
         return profiles

@@ -1,1 +1,131 @@
-"""Report rendering (text/JSON) for scan results."""
+"""Report rendering (text/JSON/SARIF 2.1.0) for scan results. Reads a finished VerdictVector."""
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+from loaderlens import __version__
+from loaderlens.verdict import Finding, ProfileVerdict, Severity, VerdictVector
+
+SARIF_SCHEMA = (
+    "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
+)
+_SINKS = ("direct_sink", "known_gadget")
+_LEVEL = {
+    Severity.CRITICAL: "error",
+    Severity.HIGH: "error",
+    Severity.MEDIUM: "warning",
+    Severity.LOW: "note",
+    Severity.CLEAN: "none",
+}
+_RULES = {
+    "direct_sink": "A callable that executes code or touches the OS/IO directly",
+    "known_gadget": "A library function documented to reach a sink",
+    "unknown": "A callable outside the loader's allowlist and the seed table",
+}
+
+
+def _where(f: Finding) -> str:
+    return f"{f.member or '<file>'}@{f.pos}"
+
+
+def _first(p: ProfileVerdict) -> str:
+    """The first sink this loader reaches, else the first unknown, else the loader's own note."""
+    f = next((f for f in p.findings if f.cls in _SINKS), p.findings[0] if p.findings else None)
+    if f:
+        return f"{f.module}.{f.name} ({f.cls}, {f.via}) at {_where(f)}"
+    return p.notes[0][:100] if p.notes else "-"
+
+
+def to_text(v: VerdictVector) -> str:
+    width = max((len(p.key) for p in v.verdicts), default=0)
+    lines = [str(v.path)]
+    lines += [
+        f"{p.key:<{width}}  {p.effect.value:<16}  {p.outcome.value:<20}  {_first(p)}"
+        for p in v.verdicts
+    ]
+    lines.append(f"not applicable: {', '.join(v.not_applicable) or '-'}")
+    worst = v.worst()
+    if worst is None:
+        lines.append("worst: none (no profile applies)")
+    else:
+        keys = [p.key for p in v.verdicts if p.severity is worst]
+        lines.append(f"worst: {worst.name} ({', '.join(keys)})")
+    return "\n".join(lines)
+
+
+def _vector(v: VerdictVector) -> dict[str, object]:
+    worst = v.worst()
+    return {
+        "path": v.path,
+        "verdicts": [
+            {
+                "key": p.key,
+                "row": p.row,
+                "version": p.version,
+                "mode": p.mode,
+                "effect": p.effect.value,
+                "outcome": p.outcome.value,
+                "severity": p.severity.name,
+                "findings": [asdict(f) for f in p.findings],
+                "notes": list(p.notes),
+            }
+            for p in v.verdicts
+        ],
+        "not_applicable": list(v.not_applicable),
+        "worst": worst.name if worst is not None else None,
+    }
+
+
+def to_json(v: VerdictVector) -> str:
+    return json.dumps(_vector(v), indent=2)
+
+
+def _result(p: ProfileVerdict, f: Finding, where: dict[str, object]) -> dict[str, object]:
+    text = f"{p.key}: {f.module}.{f.name} reached via {f.via} ({p.effect.value}, {p.outcome.value})"
+    return {
+        "ruleId": f.cls,
+        "ruleIndex": list(_RULES).index(f.cls),
+        "level": _LEVEL[p.severity],
+        "message": {"text": text},
+        "locations": [
+            {
+                "physicalLocation": {
+                    "artifactLocation": where,
+                    "region": {"byteOffset": f.pos, "byteLength": 1},
+                },
+                "logicalLocations": [{"fullyQualifiedName": f"{f.module}.{f.name}"}],
+            }
+        ],
+        "properties": {
+            "profile": p.key,
+            "effect": p.effect.value,
+            "outcome": p.outcome.value,
+            "severity": p.severity.name,
+            "pass": f.pass_no,
+            "source": f.source,
+        },
+    }
+
+
+def to_sarif(v: VerdictVector) -> str:
+    """One result per (profile, finding): ruleId is the callable class, level the profile's
+    severity, and the location the zip member (a child artifact of the file) and byte offset."""
+    path = Path(v.path).as_posix()
+    artifacts: list[dict[str, object]] = [{"location": {"uri": path}}]
+    members: dict[str, int] = {}
+    results = []
+    for p in v.verdicts:
+        for f in p.findings:
+            if f.member is None:
+                where: dict[str, object] = {"uri": path, "index": 0}
+            else:
+                if f.member not in members:
+                    members[f.member] = len(artifacts)
+                    artifacts.append({"location": {"uri": f.member}, "parentIndex": 0})
+                where = {"uri": f.member, "index": members[f.member]}
+            results.append(_result(p, f, where))
+    rules = [{"id": r, "shortDescription": {"text": t}} for r, t in _RULES.items()]
+    driver = {"name": "LoaderLens", "version": __version__, "rules": rules}
+    run = {"tool": {"driver": driver}, "artifacts": artifacts, "results": results}
+    return json.dumps({"$schema": SARIF_SCHEMA, "version": "2.1.0", "runs": [run]}, indent=2)
