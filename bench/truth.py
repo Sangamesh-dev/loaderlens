@@ -101,7 +101,9 @@ if __name__ == "__main__":
         print(json.dumps(_child(sys.argv[2], sys.argv[3] == "1")))
     else:
         with tempfile.TemporaryDirectory() as d:
-            rows = sorted(compute(Path(d) / "corpus"), key=lambda t: (t.sample.category, t.sample.name))
+            rows = sorted(
+                compute(Path(d) / "corpus"), key=lambda t: (t.sample.category, t.sample.name)
+            )
             for t in rows:
                 mark = "MALICIOUS" if t.malicious else "benign   "
                 print(f"{mark}  {t.sample.category:<18}  {t.sample.name:<34}  {t.ran}")
