@@ -2,6 +2,7 @@
 per stream bytes) -> resolver -> evaluate() -> VerdictVector. Nothing in the file is executed."""
 
 import hashlib
+import io
 import tarfile
 from collections.abc import Sequence
 from dataclasses import replace
@@ -94,6 +95,9 @@ def _file_info(
     )
 
 
+_TAR_HEAD = 256 * 1024
+
+
 class _FirstHeader(tarfile.TarInfo):
     """Only the 512-byte block: tarfile reads a PAX header whole, and a small compressed file can
     claim gigabytes for it."""
@@ -106,11 +110,15 @@ class _FirstHeader(tarfile.TarInfo):
 
 
 def _is_tar(path: Path) -> bool:
-    """tarfile.is_tarfile, except that a tar broken after its first header still counts."""
+    """tarfile.is_tarfile on the first _TAR_HEAD bytes, reading one header: a compressed file can
+    make tarfile decompress without end. torch itself opens only an uncompressed tar (matrix T4),
+    whose header is in the first 512 bytes, so nothing torch would load is missed."""
+    with path.open("rb") as f:
+        head = io.BytesIO(f.read(_TAR_HEAD))
     try:
-        with tarfile.open(path, tarinfo=_FirstHeader):
+        with tarfile.open(fileobj=head, tarinfo=_FirstHeader):
             return True
-    except tarfile.TarError:
+    except (tarfile.TarError, EOFError):
         return False
 
 

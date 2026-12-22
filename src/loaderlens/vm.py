@@ -484,17 +484,19 @@ class _Machine:
                     "op crosses a frame end: py raises, C over a file loses bytes"
                 )
         if name in ("INT", "LONG", "FLOAT"):
-            self.budget.spend(number_cost(op.raw))
+            self.budget.spend(number_cost(len(op.raw)))
             try:
                 self.push(Const(literals.parse(name, op.raw, self.flavour)))
             except literals.PlatformDependent as e:
                 raise self._unmodelled(str(e)) from None
             except (ValueError, OverflowError) as e:
-                raise self._malformed(f"{name} {op.raw!r}: {self.flavour} raises {e}") from None
+                raise self._malformed(
+                    f"{name} {op.raw[:100]!r}: {self.flavour} raises {e}"
+                ) from None
         elif name in _CONSTS:
             self.push(Const(op.arg))
         elif name in _STRINGS:
-            if any(ord(ch) > 0x7F for ch in str(op.arg)):
+            if not str(op.arg).isascii():
                 raise self._unmodelled("non-ASCII STRING operand: depends on the loader's encoding")
             self.push(Const(op.arg))
         elif name in _FIXED:

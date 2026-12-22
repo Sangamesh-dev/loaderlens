@@ -15,27 +15,27 @@ from bisect import bisect_left
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from loaderlens.budget import Budget, BudgetExceeded
+from loaderlens.budget import MAX_NAME, Budget, BudgetExceeded, elide
 from loaderlens.containers import PickleStream, TorchZip
 from loaderlens.decoder import DecodeResult, StopReason
 from loaderlens.evidence import MAX_DETAILED, ops_window, resolution_chain
 from loaderlens.resolver import (
-    MAX_NAME,
     CallableClass,
     ResolvedCallable,
     classify_name,
-    elide,
     normalize,
     resolve,
 )
 from loaderlens.verdict import Effect, Finding, Outcome, ProfileVerdict, severity
-from loaderlens.vm import DYNAMIC, CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
-from loaderlens.weights_only import Item, StorageReader, WeightsOnly, storage_id
+from loaderlens.vm import CallEffect, CallResult, GlobalRef, Limits, VMResult, run_streams
+from loaderlens.weights_only import Item, StorageReader, WeightsOnly, id_cost, storage_id
 from loaderlens.weights_only import run as run_weights_only
 
 DATA = Path(__file__).with_name("data") / "profiles.toml"
 _IDENTITY = {"key", "row", "version", "mode", "sources"}
 _HARMFUL = (CallableClass.DIRECT_SINK, CallableClass.KNOWN_GADGET)
+# the opcodes that call persistent_load; a GLOBAL may name a module that too
+_PERSID = ("PERSID", "BINPERSID")
 # budget steps per callable: roughly what each costs next to one VM step
 _RESOLVE, _LOOKUP, _FINDING = 4, 2, 10
 _MAX_NAMED = 20  # names listed in one note
@@ -205,7 +205,7 @@ def _weights_only(
     for module, name, via, pos in budget.take(run.calls, _RESOLVE):
         effect = CallEffect(module, name, via, pos, None, 0, 1)  # type: ignore[arg-type]
         cls, source = classify_name(module, name)
-        if module == "persistent_load":
+        if via in _PERSID:
             cls, source = _reader(profile, pos in run.trusted)
         elif cls not in _HARMFUL:  # it passed the loader's own allowlist
             cls, source = CallableClass.ALLOWLISTED, spec.sources["allowed_globals"]
@@ -222,7 +222,8 @@ def _classified(
     profile: LoaderProfile,
     effects: tuple[CallEffect, ...],
     records: frozenset[str],
-    lookups: tuple[CallEffect, ...] = (),
+    lookups: tuple[CallEffect, ...],
+    budget: Budget,
 ) -> tuple[list[ResolvedCallable], tuple[int, str] | None]:
     """The resolved effects with the uncalled lookups (UNKNOWN: an import) in stream order, and
     (index, note) of the first certain raise in torch's reader."""
@@ -233,11 +234,15 @@ def _classified(
     merged = sorted([*resolve(effects), *imports], key=lambda r: (r.effect.stream, r.effect.pos))
     ids: dict[int, tuple[Item, ...] | None] = {}  # one wide tuple can be the id of many loads
     for r in merged:
-        if r.module == "persistent_load" and reader:
+        if r.effect.via in _PERSID and reader:
             args = r.effect.const_args
             if id(args) not in ids:
                 ids[id(args)] = _items(args)
-            accepted, certain = storage_id(ids[id(args)], reader, True, records)
+            try:
+                budget.spend(id_cost(ids[id(args)]))
+                accepted, certain = storage_id(ids[id(args)], reader, True, records)
+            except BudgetExceeded:  # unread, so not accepted; the calls after it are still listed
+                accepted, certain = False, None
             cls, source = _reader(profile, accepted)
             r = replace(r, cls=cls, source=source)
             if certain:
@@ -262,7 +267,7 @@ def _end(
         return tuple(callables[: i + 1]), "raise", (note,), False, callables[i].effect.pos
     if profile.persistent_load == "none":
         for i, c in enumerate(callables):
-            if c.module == "persistent_load":  # C _pickle: no persistent_load set
+            if c.effect.via in _PERSID:  # C _pickle: no persistent_load set
                 return tuple(callables[:i]), "raise", (_NO_PERSISTENT_LOAD,), False, c.effect.pos
     if res.stop is None:
         return tuple(callables), "complete", (), False, None
@@ -315,7 +320,7 @@ def _pass(
     looked_up = tuple(
         CallEffect(ref.module, ref.name, "GLOBAL", ref.pos, ref.pos, 0, n + 1)
         for ref in res.globals
-        if ref.pos not in called and not ref.module.startswith(("ext:", DYNAMIC))
+        if ref.pos not in called
     )
     remap = (profile.remap or {}) if n else {}
     protos = [_protocols(r) for r in results]
@@ -333,7 +338,7 @@ def _pass(
         for e in map(found, budget.take(looked_up, _RESOLVE))
         if not _lookup_is_safe(profile, e.module, e.name)
     )
-    return res, *_classified(profile, effects, records, lookups)
+    return res, *_classified(profile, effects, records, lookups, budget)
 
 
 def _pickle(
@@ -450,7 +455,7 @@ def evaluate(
         profile.mode,
         worst.effect,
         outcome,
-        notes,
+        tuple(map(elide, notes)),
         findings,
         worst.end_pos,
     )

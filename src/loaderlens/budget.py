@@ -13,6 +13,18 @@ T = TypeVar("T")
 DEFAULT_BUDGET = 10_000_000
 
 
+# characters kept of a folded or reported name, note or error; longer than any seed
+MAX_NAME = 1000
+
+
+def elide(name: str) -> str:
+    """A text of at most MAX_NAME characters: both ends of a longer one. classify_name
+    (resolver.py) reads only the ends, so the class is the same."""
+    if len(name) <= MAX_NAME:
+        return name
+    return f"{name[: MAX_NAME // 2 - 1]}\u2026{name[-MAX_NAME // 2 :]}"
+
+
 class BudgetExceeded(Exception):
     pass
 

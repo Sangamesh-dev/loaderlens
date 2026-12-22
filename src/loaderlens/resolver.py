@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from loaderlens.budget import MAX_NAME, elide
 from loaderlens.vm import CallEffect, CallResult, GlobalRef
 
 SEEDS = Path(__file__).with_name("data") / "sinks.toml"
@@ -27,7 +28,6 @@ _ALIASES = {
     "copy_reg": "copyreg",
     "_pickle": "pickle",
 }
-MAX_NAME = 1000  # characters kept of a folded or reported name; longer than any seed
 _RESULT = re.compile(r"<result of #(\d+)>")
 # the container methods pickle runs on an object it built (load_setitem(s), load_append(s),
 # load_additems, load_build): on an instance of a class, they are that class's own methods
@@ -96,14 +96,6 @@ def _longest() -> int:
     return max(map(len, _index()))
 
 
-def elide(name: str) -> str:
-    """A name of at most MAX_NAME characters: both ends of a longer one. classify_name reads only
-    the ends, so the class is the same, and a chain of n folds stays n small strings."""
-    if len(name) <= MAX_NAME:
-        return name
-    return f"{name[: MAX_NAME // 2 - 1]}\u2026{name[-MAX_NAME // 2 :]}"
-
-
 def _key(module: str, name: str) -> str:
     """The dotted path to look up in the seed table, or "" for one longer than any seed."""
     return f"{module}.{name}" if len(module) + len(name) < _longest() else ""
@@ -147,7 +139,10 @@ def _returns(
         if not isinstance(target, str) or not target or target.startswith("."):
             return None
         # __import__("a.b") returns the top package a; import_module("a.b") returns a.b
-        return (target.partition(".")[0] if key == "builtins.__import__" else target), ""
+        if key == "builtins.__import__":
+            top, dot, _ = target[:MAX_NAME].partition(".")  # a longer one can only be unknown
+            target = top if dot else target
+        return elide(target), ""
     if key == "builtins.getattr" and len(args) == 2:
         obj, attr = args
         if not isinstance(attr, str):

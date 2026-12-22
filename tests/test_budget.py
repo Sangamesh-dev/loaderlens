@@ -1,6 +1,7 @@
 """A crafted file must not make the scan slow, hang or end clean without being fully analysed.
 Benign files only: the names in them do not exist, or are builtins.getattr."""
 
+import bz2
 import gzip
 import json
 import random
@@ -14,12 +15,13 @@ import pytest
 from canaries import torch_zip
 
 from loaderlens import resolver
+from loaderlens.budget import Budget
 from loaderlens.cli import exit_code, main
 from loaderlens.decoder import StopReason, decode
 from loaderlens.report import to_json
 from loaderlens.resolver import CallableClass, classify_name, normalize
 from loaderlens.scan import scan_path
-from loaderlens.verdict import Effect, Outcome, VerdictVector
+from loaderlens.verdict import Effect, Outcome, ProfileVerdict, VerdictVector
 from loaderlens.vm import Limits, run_streams
 
 P = b"\x80\x02"
@@ -257,3 +259,102 @@ def test_a_compressed_tar_is_recognised_without_reading_what_it_claims(tmp_path:
     finally:
         tracemalloc.stop()
     assert [p.outcome for p in v.verdicts] == [Outcome.UNANALYZABLE]
+
+
+# --- found by the fresh reviewer (2026-12-22) -----------------------------------------------------
+
+STORAGE = b"(" + u("storage") + b"ctorch\nFloatStorage\n"
+
+
+def t2(v: VerdictVector) -> ProfileVerdict:
+    return next(p for p in v.verdicts if p.row == "T2")
+
+
+def test_a_module_named_persistent_load_is_not_torchs_reader(tmp_path: Path) -> None:
+    spoof = P + b"cpersistent_load\nb\n" + STORAGE + u("0") + u("cpu") + b"K\x01tR."
+    path = torch_zip(tmp_path, spoof, extra={"archive/data/0": bytes(4)})
+    assert t2(scan_path(path)).effect is Effect.UNKNOWN_CALLABLE
+    raw = tmp_path / "x.pkl"
+    raw.write_bytes(P + b"cpersistent_load\nb\n)R0cos\nsystem\n)R0N.")
+    v = scan_path(raw, keys=["P1"])
+    assert v.verdicts[0].effect is Effect.SINK
+
+
+@pytest.mark.parametrize("module", ["ext:foo", "<dynamic>x", "<dynamic>"])
+def test_an_uncalled_lookup_is_kept_whatever_its_module_is_named(
+    tmp_path: Path, module: str
+) -> None:
+    v = scan(tmp_path, P + f"c{module}\nb\n0N.".encode())
+    assert t2(v).effect is Effect.UNKNOWN_CALLABLE
+
+
+def test_a_huge_int_as_persistent_id_typename_does_not_lose_the_sink(tmp_path: Path) -> None:
+    big = b"\x8b" + struct.pack("<i", 3000) + b"\x01" * 3000
+    v = scan(tmp_path, P + b"cos\nsystem\n)R0" + big + b"\x85Q0N.")
+    assert t2(v).effect is Effect.SINK
+    assert len(scan(tmp_path, P + big + b"\x85Q0N.").verdicts) == 4  # the weights-only model too
+
+
+@pytest.mark.perf
+def test_a_long_storage_key_used_by_many_ids_is_bounded(tmp_path: Path) -> None:
+    key = P + STORAGE + u("a" * 50_000_000) + b"K\x05K\x01tq\x000" + b"h\x00Q0" * 4000
+    path = torch_zip(tmp_path, key + b"cos\nsystem\n)R0N.")
+    start = time.perf_counter()
+    v = scan_path(path)
+    assert time.perf_counter() - start < 12  # 33 s before
+    assert t2(v).outcome is Outcome.UNANALYZABLE and t2(v).effect is Effect.SINK
+
+
+@pytest.mark.perf
+def test_a_file_of_empty_compressed_streams_is_not_walked(tmp_path: Path) -> None:
+    path = tmp_path / "x.pkl"
+    path.write_bytes(bz2.compress(b"") * (6 * 2**20 // 14))
+    start = time.perf_counter()
+    scan_path(path)
+    assert time.perf_counter() - start < 2  # 6 s before
+    path.write_bytes(b"\x1f\x8b\x08\x08" + bytes(6) + b"n" * 2**20)  # a gzip name without an end
+    scan_path(path)
+
+
+def test_a_long_import_result_is_not_copied_for_every_call(tmp_path: Path) -> None:
+    data = P + SINK + b"cbuiltins\n__import__\nq\x000" + u("a" * 2**20 + ".b") + b"\x85q\x010"
+    path = torch_zip(tmp_path, data + b"h\x00h\x01R0" * 100 + b"N.")
+    tracemalloc.start()
+    try:
+        scan_path(path)
+        assert tracemalloc.get_traced_memory()[1] < 40 * 2**20
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(b"I" + b"\x01" * 10**6 + b"\n.", id="number"),
+        pytest.param(b"F" + b"x" * 10**6 + b"\n.", id="float"),
+        pytest.param(b"c" + b"m" * 10**6 + b"\nb\n.", id="global"),
+        pytest.param(P + u("x" * 10**6) + b"\x85Q.", id="typename"),
+    ],
+)
+def test_notes_and_errors_are_short_whatever_they_quote(tmp_path: Path, data: bytes) -> None:
+    raw = tmp_path / "x.pkl"
+    raw.write_bytes(data)
+    for v in (scan(tmp_path, data), scan_path(raw)):
+        assert len(to_json(v)) < 100_000
+
+
+@pytest.mark.perf
+def test_one_enormous_number_is_charged_before_it_is_read(tmp_path: Path) -> None:
+    data = b"I" + b"1" * (100 * 2**20) + b"\n."
+    start = time.perf_counter()
+    r = decode(data, budget=Budget(1_000_000))
+    assert r.stop_reason is StopReason.BUDGET
+    assert time.perf_counter() - start < 0.5
+
+
+@pytest.mark.perf
+def test_a_long_string_operand_is_checked_quickly() -> None:
+    r = decode(b"T" + struct.pack("<i", 50_000_000) + b"a" * 50_000_000 + b".")
+    start = time.perf_counter()
+    assert run_streams([r], "c_pickle", Limits()).stop is None
+    assert time.perf_counter() - start < 0.5

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from loaderlens import literals
-from loaderlens.budget import Budget, BudgetExceeded
+from loaderlens.budget import Budget, BudgetExceeded, elide
 
 HIGHEST_PROTOCOL = 5  # pickle.HIGHEST_PROTOCOL at CPython v3.12.10; load_proto rejects higher
 _OPCODES = {op.code.encode("latin-1"): op for op in pickletools.opcodes}
@@ -117,16 +117,16 @@ def _literal(name: str, line: bytes) -> object:
         except (ValueError, OverflowError):
             pass
     if not values:
-        raise _Stop(StopReason.MALFORMED, f"{name}: no unpickler reads {line!r}")
+        raise _Stop(StopReason.MALFORMED, f"{name}: no unpickler reads {line[:100]!r}")
     if len(values) < 2 or _PLATFORM in values:
         return None
     a, b = values
     return a if type(a) is type(b) and (a == b or a != a and b != b) else None  # nan == nan
 
 
-def number_cost(raw: bytes) -> int:
+def number_cost(length: int) -> int:
     """Budget steps for reading an INT/LONG/FLOAT line, which takes far longer than one step."""
-    return len(raw) >> 5
+    return length >> 5
 
 
 def _parse_arg(f: io.BytesIO, info: pickletools.OpcodeInfo) -> tuple[object, bool]:
@@ -180,7 +180,7 @@ def decode(data: bytes, *, max_ops: int = 1_000_000, budget: Budget | None = Non
     f = io.BytesIO(data)
 
     def stop(reason: StopReason, error: str | None) -> DecodeResult:
-        return DecodeResult(tuple(ops), reason, error, len(data))
+        return DecodeResult(tuple(ops), reason, elide(error) if error else error, len(data))
 
     while True:
         pos = f.tell()
@@ -198,15 +198,15 @@ def decode(data: bytes, *, max_ops: int = 1_000_000, budget: Budget | None = Non
             return stop(StopReason.INVALID_OPCODE, f"invalid opcode {code!r} at {pos}")
         start = f.tell()
         try:
+            if info.name in ("INT", "LONG", "FLOAT"):  # read once per flavour
+                newline = data.find(b"\n", start)
+                budget.spend(2 * number_cost((len(data) if newline < 0 else newline) - start))
             arg, truncated = _parse_arg(f, info)
         except _Stop as s:
             return stop(s.reason, f"{s} at {pos}")
+        except BudgetExceeded as e:
+            return stop(StopReason.BUDGET, str(e))
         ops.append(Op(info.name, arg, pos, data[start : f.tell()]))
-        if info.name in ("INT", "LONG", "FLOAT"):
-            try:
-                budget.spend(2 * number_cost(ops[-1].raw))  # read once per flavour
-            except BudgetExceeded as e:
-                return stop(StopReason.BUDGET, str(e))
         if truncated:
             return stop(StopReason.TRUNCATED, f"{info.name} line without newline at {pos}")
         if info.name == "STOP":

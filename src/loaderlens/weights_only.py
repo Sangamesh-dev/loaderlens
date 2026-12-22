@@ -67,6 +67,18 @@ class StorageReader:
 Item = tuple[object, ...]  # ("const", value) | ("global", module, name) | ("other",)
 
 
+def id_cost(items: tuple[Item, ...] | None) -> int:
+    """Budget steps for storage_id: it reads the whole key, and one key can serve every id."""
+    return sum(len(i[1]) >> 10 for i in (items or ())[:5] if len(i) > 1 and isinstance(i[1], str))
+
+
+def _text(value: object) -> str:
+    try:
+        return str(value)
+    except ValueError:  # Python refuses to print an int of over 4300 digits, in the loader too
+        return "an int too long to print"
+
+
 def storage_id(
     items: tuple[Item, ...] | None,
     reader: StorageReader,
@@ -93,7 +105,9 @@ def storage_id(
         except UnicodeDecodeError as e:
             return False, ("UnicodeDecodeError", str(e))
     if typename != "storage":
-        message = f"Unknown typename for persistent_load, expected 'storage' but got '{typename}'"
+        message = (
+            f"Unknown typename for persistent_load, expected 'storage' but got '{_text(typename)}'"
+        )
         return False, ("AssertionError", message)
     if len(items) != 5:
         n = len(items) - 1
@@ -159,7 +173,7 @@ def _show(v: Value) -> str:
     only. Upgrade if a message needs their contents.
     """
     if v[0] == "const":
-        return str(v[1])
+        return _text(v[1])
     if v[0] == "global":
         return _cls(f"{v[1]}.{v[2]}")
     return f"<{_type(v)} object>"
@@ -396,8 +410,7 @@ class _Walk:
         if not is_tuple:  # serialization.py persistent_load: a tuple id only
             short = _type(pid).rpartition(".")[2]
             raise _Raise("AssertionError", spec.persid_not_tuple.format(type=short))
-        # the record lookup reads the whole key, and one key can serve every persistent id
-        self.budget.spend(sum(len(i[1]) >> 8 for i in items[:5] if type(i[-1]) is str))
+        self.budget.spend(id_cost(items))
         accepted, certain = (
             storage_id(items, self.reader, False, self.records) if self.reader else (False, None)
         )

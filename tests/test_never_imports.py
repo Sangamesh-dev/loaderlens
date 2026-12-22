@@ -103,9 +103,9 @@ BANNED_STRINGS = (
     | {"importlib", "importlib.import_module", "subprocess", "socket", "marshal"}
 )
 STRING_SITES = {
-    ("resolver.py", 145): "_returns: is the callee builtins.__import__ / importlib.import_module",
-    ("resolver.py", 150): "_returns: __import__ returns the top package",
-    ("resolver.py", 151): "_returns: is the callee builtins.getattr",
+    ("resolver.py", 137): "_returns: is the callee builtins.__import__ / importlib.import_module",
+    ("resolver.py", 142): "_returns: __import__ returns the top package",
+    ("resolver.py", 146): "_returns: is the callee builtins.getattr",
 }
 
 
