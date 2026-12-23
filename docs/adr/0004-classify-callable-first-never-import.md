@@ -16,8 +16,8 @@ The obvious way to check that a name exists is to import it. That executes modul
   - `known_gadget`
   - `allowlisted` (per-loader allowlist, e.g. T1's)
   - `unknown`
-- **The seed tables are cited TOML** (PLANNED, week 2, PLAN Task 4).
-- **Reachability is a secondary signal, depth-capped, and only for `unknown`** (PLANNED, week 8, Task 14). It may annotate an unknown callable but never upgrades an `allowlisted` one.
+- **The seed tables are cited TOML** (BUILT: `data/sinks.toml`).
+- **Reachability is a secondary signal, depth-capped, and only for `unknown`** (PLANNED). It may annotate an unknown callable but never upgrades an `allowlisted` one.
 - **The resolver never imports a module named in a pickle.** No `importlib`, no `__import__`, no `pkgutil` resolution. Names stay strings.
 - **Questions such as "does this name exist?" and "what does it import?"** are answered by static AST analysis of a pinned site-packages snapshot read as text.
 
@@ -31,5 +31,5 @@ The obvious way to check that a name exists is to import it. That executes modul
 
 - `unknown` is a first-class result (`effect = UNKNOWN_CALLABLE`, ADR 0001), not "safe".
 - Whether a P1 stage-1 lookup fails depends on what is installed where the file is loaded. A snapshot narrows this; when it cannot decide, both branches are evaluated (ARCHITECTURE.md §5b).
-- How to build the snapshot without installing or importing packages is still open. PLAN does not schedule it (ARCHITECTURE.md §10).
-- A test must prove `sys.modules` is unchanged by classification: DONE (week 2). `tests/test_never_imports.py` classifies names including `antigravity`, `this`, a missing module and `os` with a meta-path finder that fails any new import and `open` refused, and asserts `sys.modules` is identical and nothing is printed; it also AST-scans every file in `src/loaderlens` for imports of loaders, `eval`/`exec`/`__import__`, computed `getattr` and real loader calls.
+- How to build the snapshot without installing or importing packages is still open. It is not scheduled (ARCHITECTURE.md §10).
+- A test must prove `sys.modules` is unchanged by classification: DONE. `tests/test_never_imports.py` classifies names including `antigravity`, `this`, a missing module and `os` with a meta-path finder that fails any new import and `open` refused, and asserts `sys.modules` is identical and nothing is printed; it also AST-scans every file in `src/loaderlens` for imports of loaders, `eval`/`exec`/`__import__`, computed `getattr` and real loader calls.

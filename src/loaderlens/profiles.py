@@ -1,4 +1,4 @@
-"""Loader profiles (PLAN Task 5): one LoaderProfile per docs/LOADER_MATRIX.md row x version x
+"""Loader profiles: one LoaderProfile per docs/LOADER_MATRIX.md row x version x
 mode, read from the cited data/profiles.toml, and evaluate(), which turns a container's decoded
 streams into the (effect, outcome) that profile's loader reaches (ADR 0001, amended).
 

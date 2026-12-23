@@ -48,7 +48,7 @@ def test_decode_garbage_is_incomplete() -> None:
     assert not r.complete and r.error
 
 
-# --- Step 4: raw-byte arguments (ADR 0003), matching pickle._Unpickler at CPython v3.12.10 ---
+# --- raw-byte arguments (ADR 0003), matching pickle._Unpickler at CPython v3.12.10 ---
 
 
 def _only(data: bytes, name: str) -> Op:

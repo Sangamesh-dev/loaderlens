@@ -1,4 +1,4 @@
-"""Ground truth for the benchmark (PLAN Task 9, B3), oracle-only, run in bench/.venv.
+"""Ground truth for the benchmark, oracle-only, run in bench/.venv.
 
 For every generated sample this loads the file with the real loaders, each in a fresh subprocess
 with its own temp cwd, and records whether the benign marker file appeared. "Malicious" means the
@@ -22,7 +22,7 @@ from corpus import Sample, generate
 
 MARKER = "canary-marker.txt"  # relative: each child writes it into its own temp cwd
 # Ground truth needs real torch AND real pandas. bench/.venv has torch 2.15.0 but no pandas, and
-# B1 approved no pandas install; the project's .venv-oracle-215 already pins torch 2.15.0 + pandas
+# no pandas in bench/.venv; the project's .venv-oracle-215 already pins torch 2.15.0 + pandas
 # 3.1.2, so the real loaders run there (same torch version as the scanners use).
 _PY = Path(__file__).resolve().parent.parent / ".venv-oracle-215" / "Scripts" / "python.exe"
 

@@ -11,12 +11,12 @@ LoaderLens's verdicts must be reproducible, auditable and available offline (CLA
 
 - **Verdicts are fully deterministic.** Every verdict comes from container emulation, the decoder, the VM, the resolver's cited seed tables and the profile rules, with **zero LLM calls**.
 - **An optional explainer may be added later.** It reads a finished `VerdictVector` and narrates it. It cannot change, add or remove a verdict or a finding, and the tool must work identically when it is absent.
-- **The explainer is not scheduled in PLAN.md.**
+- **The explainer is not scheduled.**
 
 ## Alternatives considered
 
 - **LLM triage of `unknown` callables:** rejected. It would make the verdict depend on a model and on file-controlled text.
-- **LLM-generated sink lists:** rejected. Every seed entry needs a citation (PLAN Task 4: `test_every_seed_entry_has_source`).
+- **LLM-generated sink lists:** rejected. Every seed entry needs a citation (`test_every_seed_entry_has_source`).
 
 ## Consequences
 

@@ -1,6 +1,6 @@
 # ADR 0003: Parse security-relevant opcode arguments from raw bytes
 
-- **Status:** Accepted; BUILT 2026-12-21 (PLAN Task 2b, commits 924d1d0 and 91e1528)
+- **Status:** Accepted; BUILT 2026-12-21 (commits 924d1d0 and 91e1528)
 - **Date:** 2026-12-12
 - **Amended:** 2026-12-21. Names follow the code, and the STRING family is scoped out; see "Amendment log" below.
 
@@ -33,9 +33,9 @@ The loaders reach either the C `_pickle` or the pure-Python `pickle._Unpickler` 
 
 ## Consequences
 
-- The `Op`/`DecodeResult` types change, and the VM (Task 3) consumes `raw` for names and memo indices.
+- The `Op`/`DecodeResult` types change, and the VM consumes `raw` for names and memo indices.
 - Differences between the C `_pickle` and `pickle._Unpickler` become per-profile data, not decoder branches. Two were found and are pinned in `C_DIFFERS`: an empty module line, and a last GLOBAL line with no newline. In both, `pickle._Unpickler` calls `find_class` and C `_pickle` raises first.
-- Some streams still decode as complete where both unpicklers raise (`PUT -1`, a `FRAME` longer than the data). The VM and profiles (PLAN Tasks 3 and 5) must model those raises.
+- Some streams still decode as complete where both unpicklers raise (`PUT -1`, a `FRAME` longer than the data). The VM and profiles must model those raises.
 
 ## Amendment log
 

@@ -1,6 +1,6 @@
 # ADR 0006: Read raw member names and refuse ambiguity
 
-- **Status:** Accepted; BUILT for the torch zip 2026-12-21 (PLAN Task 2b, commits 8b4dedb and 91e1528)
+- **Status:** Accepted; BUILT for the torch zip 2026-12-21 (commits 8b4dedb and 91e1528)
 - **Date:** 2026-12-12
 - **Amended:** 2026-12-21. Torch's record resolution is now observed; see "Amendment log" below.
 

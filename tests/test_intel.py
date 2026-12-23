@@ -1,4 +1,4 @@
-"""Descriptive fields added in week 5: file_info, ops_window, resolution_chain, end_pos. None of
+"""Descriptive fields: file_info, ops_window, resolution_chain, end_pos. None of
 them feeds a verdict (tests/test_golden.py proves the verdicts did not move)."""
 
 import hashlib
@@ -215,7 +215,7 @@ def test_end_pos_is_the_op_the_loader_stops_at(tmp_path: Path) -> None:
     assert all(p.end_pos is None for p in clean.verdicts)
 
 
-# --- hostile sizes and names (week 5 review) ------------------------------------------------------
+# --- hostile sizes and names ------------------------------------------------------
 
 
 def test_many_arguments_cannot_blow_up_the_chain(tmp_path: Path) -> None:

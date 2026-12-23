@@ -1,4 +1,4 @@
-"""cli.py (PLAN Task 8, B4): `loaderlens scan` end to end, through main() and the real entry point.
+"""cli.py: `loaderlens scan` end to end, through main() and the real entry point.
 
 Exit codes, checked in this order: 3 no profile applies; 1 a SINK or UNKNOWN_CALLABLE effect;
 2 an UNANALYZABLE outcome or an unreadable file; else 0."""

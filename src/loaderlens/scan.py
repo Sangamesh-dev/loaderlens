@@ -132,7 +132,7 @@ def _verdict(p: LoaderProfile, effect: Effect, outcome: Outcome, note: str) -> P
 
 
 def _ablation_base() -> LoaderProfile:
-    """The ablation baseline (PLAN Task 9): one generic unrestricted c_pickle profile, no fallback
+    """The ablation baseline: one generic unrestricted c_pickle profile, no fallback
     passes, no per-loader raise points. It reuses T2's resolver/storage classification (relabelled
     ABLATION) but is applied as the sole profile to every file, raw or zip."""
     t2 = next(
@@ -153,7 +153,7 @@ def scan_path(
 ) -> VerdictVector:
     """Raises OSError when the file cannot be read. `budget` bounds the work of the whole scan
     (budget.py); each profile has an equal share, so one cannot starve the next. With ablation,
-    the single generic baseline profile is used instead of the per-loader matrix (PLAN Task 9)."""
+    the single generic baseline profile is used instead of the per-loader matrix."""
     profiles = [_ablation_base()] if ablation else select(keys)
     zip_: TorchZip | ContainerError | NotTorchZip
     try:

@@ -15,7 +15,7 @@ export interface InvocationRow {
 
 export const INVOCATION: InvocationRow[] = [
   { tool: "loaderlens", version: "0.0.1", call: "python -m loaderlens scan FILE", cite: "this project" },
-  { tool: "loaderlens-ablation", version: "0.0.1", call: "python -m loaderlens scan FILE --ablation", cite: "this project (Task 9 baseline)" },
+  { tool: "loaderlens-ablation", version: "0.0.1", call: "python -m loaderlens scan FILE --ablation", cite: "this project (loader rules off)" },
   { tool: "picklescan", version: "1.0.5", call: "picklescan -p FILE", cite: "README: picklescan --path ... (-p = --path)" },
   { tool: "modelscan", version: "0.8.8", call: "modelscan -p FILE -r json -o OUT", cite: "README: modelscan -p /path/to/model_file (-r/-o documented)" },
   { tool: "modelaudit", version: "0.2.1", call: "scan_file(path) (library; no CLI)", cite: "README: from modelaudit_picklescan import scan_file" },

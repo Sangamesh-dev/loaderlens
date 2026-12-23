@@ -3,7 +3,7 @@
 Oracle: the objects are built here and only saved (no download, nothing loaded). Every effect
 must be allowlisted except torch's own persistent_load (torch/serialization.py _load at v2.15.0
 #L2186): it is the loader's storage reader, not a callable the pickle names, so a loader profile
-classifies it (PLAN Task 5), not sinks.toml.
+classifies it, not sinks.toml.
 """
 
 import collections
