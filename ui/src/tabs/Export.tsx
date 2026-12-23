@@ -1,5 +1,6 @@
 import type { ReportData } from "../types";
 import { CopyButton } from "../CopyButton";
+import { exportName, fileName } from "../format";
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -14,6 +15,7 @@ function download(name: string, text: string, type: string) {
 
 export function Export({ data }: { data: ReportData }) {
   const json = JSON.stringify(data.vector, null, 2);
+  const name = fileName(data.vector);
 
   return (
     <div class="cards">
@@ -21,13 +23,13 @@ export function Export({ data }: { data: ReportData }) {
         <h2>Export the verdict</h2>
         <div class="controls">
           <CopyButton text={json} label="Copy JSON" />
-          <button class="btn" onClick={() => download("verdict.json", json, "application/json")}>
+          <button class="btn" onClick={() => download(exportName(name, "json"), json, "application/json")}>
             Download JSON
           </button>
           {data.sarif
             ? (
               <button class="btn"
-                onClick={() => download("verdict.sarif", data.sarif as string, "application/sarif+json")}>
+                onClick={() => download(exportName(name, "sarif.json"), data.sarif as string, "application/sarif+json")}>
                 Download SARIF
               </button>
             )

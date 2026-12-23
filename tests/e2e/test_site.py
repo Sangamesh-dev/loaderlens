@@ -237,6 +237,7 @@ def test_export_sarif_download(page, base_url):
     page.get_by_role("tab", name="Export").click()
     with page.expect_download() as dl_info:
         page.get_by_role("button", name="Download SARIF").click()
+    assert dl_info.value.suggested_filename == "canary.pt.loaderlens.sarif.json"
     import json as _json
 
     data = _json.loads(Path(dl_info.value.path()).read_text(encoding="utf-8"))
@@ -298,6 +299,7 @@ def test_browser_json_equals_cli_json(page, base_url, tmp_path):
     page.get_by_role("tab", name="Export").click()
     with page.expect_download() as dl:
         page.get_by_role("button", name="Download JSON").click()
+    assert dl.value.suggested_filename == "drop.pt.loaderlens.json"
     got = json.loads(Path(dl.value.path()).read_text(encoding="utf-8"))
     want = json.loads(to_json(scan_path(canary)))
     assert got.pop("path").endswith("drop.pt") and want.pop("path").endswith("drop.pt")
