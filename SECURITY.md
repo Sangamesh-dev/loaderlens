@@ -18,6 +18,12 @@ This repository has no malicious files. Tests and the benchmark generate their s
 
 Samples in the benchmark's `external` category rebuild publicly disclosed bypasses, and each one cites its source in [bench/corpus.py](bench/corpus.py).
 
+## Security of this project's own dependencies
+
+The `loaderlens` package has no third-party Python dependencies: `dependencies = []` in [pyproject.toml](pyproject.toml), and the code imports only the standard library. The HTML report and the demo site also contain two bundled UI packages, Preact and the Geist fonts. The demo site downloads Pyodide to run Python in the browser.
+
+Everything else is used only to build or test the project, and does not reach the installed tool or your scan. That includes the packages behind the remaining Dependabot alerts, which are all for torch 2.5.1. We pin that old version on purpose: LoaderLens predicts how it behaves, and the optional `oracle` tests check the prediction against the real thing, only on harmless files that the test has just made. **Do not use torch 2.5.1 to load files you do not trust**, even with `weights_only=True` ([CVE-2025-32434](https://github.com/advisories/GHSA-53q9-r3pm-6pq6), fixed in 2.6.0).
+
 ## Problems in other scanners
 
 If the benchmark shows that another scanner misses something with no public report, the sample stays out of this repository until the vendor has been told.
