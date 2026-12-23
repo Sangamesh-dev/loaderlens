@@ -110,4 +110,6 @@ export interface ReportData {
   vector: VerdictVector;
   bench: Bench | null;
   sarif: string | null;
+  version?: string; // of LoaderLens
+  scanned_at?: string; // ISO 8601, UTC
 }

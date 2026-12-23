@@ -58,6 +58,8 @@ export function loadData(doc: Document = document): LoadResult {
         vector: checkVector(parsed.vector),
         bench: parsed.bench ?? null,
         sarif: parsed.sarif ?? null,
+        version: parsed.version,
+        scanned_at: parsed.scanned_at,
       };
       return { status: "ok", data };
     }

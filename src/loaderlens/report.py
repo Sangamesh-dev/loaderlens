@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from loaderlens import __version__
@@ -139,7 +140,13 @@ def to_html(
     JSON.parse restores the characters; the UI renders the data only as text nodes. Stdlib only;
     never runs the model. `template` overrides the packaged file."""
     tpl = template if template is not None else _TEMPLATE.read_text(encoding="utf-8")
-    data = {"vector": _vector(v), "bench": bench, "sarif": sarif}
+    data = {
+        "vector": _vector(v),
+        "bench": bench,
+        "sarif": sarif,
+        "version": __version__,
+        "scanned_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
     payload = (
         json.dumps(data, ensure_ascii=True)
         .replace("&", "\\u0026")

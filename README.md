@@ -137,7 +137,7 @@ The `canary.pt` scan above exits with 1.
 - A verdict per loader, in the terminal, the HTML report and the browser
 - An evidence view for each finding: opcodes, how the name was resolved, and the result in each loader
 - File details, and recommendations that cite their source
-- JSON, SARIF 2.1.0 and an offline HTML report
+- JSON, SARIF 2.1.0 and an offline HTML report, which you can also save as a PDF
 - A browser demo with a page on what it does with your file
 - A work budget, so a hostile file ends as unanalyzable and not as a hang
 
@@ -253,11 +253,11 @@ Rebuild both before you run the tests: some of them read the built files.
 
 | Command | Last run |
 |---|---|
-| `python -m pytest -q` | 715 passed, 1 skipped |
+| `python -m pytest -q` | 716 passed, 1 skipped |
 | `python -m pytest -q -m oracle` with torch 2.15.0 | 597 passed, 1 skipped |
 | `python -m pytest -q -m oracle` with torch 2.5.1 | 597 passed, 1 skipped |
-| `python -m pytest -q -m e2e` (needs Playwright) | 24 passed |
-| `npm test` in `ui/` | 137 passed |
+| `python -m pytest -q -m e2e` (needs Playwright) | 25 passed |
+| `npm test` in `ui/` | 144 passed |
 
 Counts are from Windows with Python 3.12, 2026-12-23. The oracle runs need their own environments; [pyproject.toml](pyproject.toml) has the commands. Without torch, `-m oracle` runs the standard-library part and skips the rest.
 

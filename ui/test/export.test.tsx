@@ -17,6 +17,8 @@ describe("exportName", () => {
     ["", "report.loaderlens.json"],
     ["  . ", "report.loaderlens.json"],
   ])("%j", (name, want) => expect(exportName(name, "json")).toBe(want));
+  it("does not cut a character in half", () =>
+    expect(exportName("a".repeat(119) + "\u{1F600}.pt", "json")).toContain("a\u{1F600}.loaderlens"));
   it("keeps a very long name short enough to save", () =>
     expect(exportName("a".repeat(5000), "sarif.json").length).toBeLessThan(200));
 });

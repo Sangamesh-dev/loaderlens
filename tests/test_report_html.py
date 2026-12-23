@@ -5,8 +5,12 @@ nothing from the network."""
 
 import json
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
+from canaries import clean_state_dict, torch_zip
+
+from loaderlens import __version__
 from loaderlens.report import to_html, to_json
 from loaderlens.scan import scan_path
 
@@ -114,3 +118,12 @@ def test_double_escaped_payload_leaves_app_structure_intact(tmp_path: Path) -> N
     assert '<div id="app">' in html  # the app root survives after the data block
     for label in ("Verdict", "Evidence", "Compare", "How it works", "Export"):
         assert label in html, label  # all 5 tab labels (compiled into the bundle) survive
+
+
+def test_html_says_which_version_scanned_and_when(tmp_path: Path) -> None:
+    # the printed report's header needs both
+    v = scan_path(torch_zip(tmp_path, clean_state_dict()))
+    data = json.loads(_block(to_html(v, template=MINI)))
+    assert data["version"] == __version__
+    age = datetime.now(UTC) - datetime.fromisoformat(data["scanned_at"])
+    assert 0 <= age.total_seconds() < 60

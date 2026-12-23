@@ -7,5 +7,5 @@ export type Stage = "unpack" | "decode" | "analyze";
 export type FromWorker =
   | { type: "booting"; msg: string }
   | { type: "stage"; stage: Stage; text?: string; ops?: number }
-  | { type: "result"; vector: string; sarif: string; name: string; ops: number; loaders: number; calls: number }
+  | { type: "result"; vector: string; sarif: string; version: string; name: string; ops: number; loaders: number; calls: number }
   | { type: "error"; message: string };

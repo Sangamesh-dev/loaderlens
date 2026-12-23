@@ -13,7 +13,7 @@ export function App({ initial }: { initial: LoadResult }) {
     return <Shell path={initial.data.vector.path}><ReportTabs data={initial.data} /></Shell>;
   }
   if (sample) {
-    return <Shell path={SAMPLE.vector.path} sample><ReportTabs data={SAMPLE} /></Shell>;
+    return <Shell path={SAMPLE.vector.path} sample><ReportTabs data={SAMPLE} sample /></Shell>;
   }
   return (
     <Shell>

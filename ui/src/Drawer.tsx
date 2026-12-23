@@ -20,7 +20,7 @@ function Op({ op }: { op: OpRow }) {
   );
 }
 
-function Body({ vector, sel }: { vector: VerdictVector; sel: Selected }) {
+export function FindingDetail({ vector, sel }: { vector: VerdictVector; sel: Selected }) {
   const { finding: f, verdict: v } = sel;
   const ops = f.ops_window ?? [], chain = f.resolution_chain ?? [];
   const missing = <p class="where">Opcode detail was not recorded for this finding. LoaderLens keeps
@@ -129,7 +129,7 @@ export function Drawer(
             <button class="btn iconbtn" aria-label="Close" onClick={() => ref.current?.close()}><Cross /></button>
           </header>
           <div class="drawer-scroll" tabIndex={0} role="region" aria-label="Finding detail">
-            <Body vector={vector} sel={shown} />
+            <FindingDetail vector={vector} sel={shown} />
           </div>
         </>
       )}

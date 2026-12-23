@@ -146,7 +146,8 @@ export function LiveApp() {
         const d = scan.current.data;
         d.calls = m.calls; d.loaders = m.loaders; if (d.ops == null) d.ops = m.ops;
         scan.current.report = {
-          data: { vector, bench: bench.current, sarif: m.sarif },
+          data: { vector, bench: bench.current, sarif: m.sarif, version: m.version,
+            scanned_at: new Date().toISOString() },
           name: m.name, sample: pending.current.sample, tab: pending.current.tab,
         };
         startTicker();
@@ -232,7 +233,7 @@ export function LiveApp() {
       <Shell path={status.report.name} sample={status.report.sample}>
         <div class="report-enter">
           <p class="rescan"><button class="btn" onClick={reset}>Scan another file</button></p>
-          <ReportTabs data={status.report.data} initialTab={status.report.tab} />
+          <ReportTabs data={status.report.data} sample={status.report.sample} initialTab={status.report.tab} />
         </div>
       </Shell>
     );

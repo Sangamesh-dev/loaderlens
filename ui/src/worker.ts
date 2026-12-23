@@ -98,18 +98,20 @@ async function analyze(name: string, fsPath: string): Promise<void> {
   post({ type: "stage", stage: "analyze" });
   const payload: string = await pyodide.runPythonAsync(
     "import json\n" +
+      "from loaderlens import __version__\n" +
       "from loaderlens.scan import scan_path\n" +
       "from loaderlens.report import to_json, to_sarif\n" +
       "_v = scan_path(_p)\n" +
       "json.dumps({\n" +
       '  "vector": to_json(_v),\n' +
       '  "sarif": to_sarif(_v),\n' +
+      '  "version": __version__,\n' +
       '  "loaders": len(_v.verdicts),\n' +
       '  "calls": sum(len(x.findings) for x in _v.verdicts),\n' +
       "})\n",
   );
-  const r = JSON.parse(payload) as { vector: string; sarif: string; loaders: number; calls: number };
-  post({ type: "result", vector: r.vector, sarif: r.sarif, name, ops, loaders: r.loaders, calls: r.calls });
+  const r = JSON.parse(payload) as { vector: string; sarif: string; version: string; loaders: number; calls: number };
+  post({ type: "result", vector: r.vector, sarif: r.sarif, version: r.version, name, ops, loaders: r.loaders, calls: r.calls });
 }
 
 ctx.onmessage = async (e: MessageEvent<ToWorker>) => {

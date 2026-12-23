@@ -246,6 +246,31 @@ def test_export_sarif_download(page, base_url):
     assert data["runs"][0]["results"], "SARIF has no results for the canary"
 
 
+def test_export_pdf(page, base_url):
+    # headless Chromium shows no print dialog: record the button's call, then print with page.pdf()
+    page.goto(base_url)
+    page.get_by_role("button", name="Malicious canary (STACK_GLOBAL)").click()
+    page.get_by_text("CRITICAL").wait_for(timeout=SCAN_TIMEOUT)
+    page.get_by_role("tab", name="Export").click()
+    before, requests = page.title(), []
+    page.on("request", lambda r: requests.append(r.url))
+    page.evaluate(
+        """() => { window.print = () => {
+          const root = document.querySelector('.print-root');
+          window.printed = [document.title, root.textContent];
+          dispatchEvent(new Event('afterprint'));
+        }; }"""
+    )
+    page.get_by_role("button", name="Export PDF").click()
+    title, text = page.evaluate("window.printed")
+    assert title == "canary.pt \u2014 LoaderLens report"
+    assert all(s in text for s in ("canary.pt", "UTC", "SINK / COMPLETES", "How the callable was"))
+    assert re.search(r"SHA-256[0-9a-f]{64}Scanned20\d\d-", text) and "not recorded" not in text
+    assert page.pdf().startswith(b"%PDF")
+    assert page.title() == before and page.locator(".print-root").count() == 0
+    assert not requests
+
+
 def test_browser_matches_cli_verdict(page, base_url, tmp_path):
     # Parity: the in-browser scan reaches the same exit code the CLI does on the same bytes.
     canary = _canary(tmp_path, "parity-marker.txt")

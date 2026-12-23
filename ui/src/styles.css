@@ -382,3 +382,41 @@ html:has(dialog[open]) { overflow: hidden; }
   .ops td { overflow-wrap: anywhere; }
   .ops .role { white-space: normal; overflow-wrap: normal; }
 }
+
+/* ===== Print: src/print.tsx adds .print-root only while printing ===== */
+.print-root { display: none; }
+@media print {
+  @page { margin: 14mm; }
+  :root:root:root {
+    --bg: #ffffff; --panel: #ffffff; --panel-2: #f3f4f6; --text: #14161a;
+    --muted: #4d545e; --border: #d5d9df; --hair: transparent;
+    --danger: #c23e00; --safe: #0c7a4a; --unan: #6d28d9; --focus: #0b63c4;
+    --accent: #c23e00; --tint-wrong: rgba(210, 62, 0, 0.12); color-scheme: light;
+  }
+  * { animation: none !important; transition: none !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  body { font-size: 12.5px; }
+  body:has(> .print-root) > #app { display: none; }
+  .print-root { display: block; }
+  .print-root :is(button, input, select) { display: none; }
+  .print-root .vd-branch { stroke-dashoffset: 0; }
+  .print-root .tablewrap { overflow: visible; }
+  .print-root .cards { display: block; }
+  .print-root .card { box-shadow: none; margin-bottom: var(--sp-3); }
+  .print-root :is(.card, .stat, .vd-lane, .pr-head, .chain li, .loaders li, tr) { break-inside: avoid; }
+  .print-root :is(h1, h2, h3) { break-after: avoid; }
+  .print-root :is(td, p, li, h3, .pill-primary) { overflow-wrap: anywhere; }
+  .print-root .vd-lane-main { flex: 1 0 40%; }
+  .print-root .vd-pill { flex: 0 1 auto; min-width: 0; }
+  .print-root .pill-primary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .print-root table { font-size: 11.5px; }
+  .pr-head { border-bottom: 2px solid var(--text); padding-bottom: var(--sp-3); margin-bottom: var(--sp-3); }
+  .pr-head .brand { font-size: 20px; margin: 0 0 var(--sp-2); }
+  .pr-head .facts { gap: var(--sp-1) var(--sp-3); }
+  .pr-loader { break-before: page; }
+  .pr-loader > h2 { font-size: 20px; }
+  .pr-loader > h3 { margin-top: var(--sp-4); }
+  .pr-evidence { margin-top: var(--sp-4); border-top: 1px solid var(--border); padding-top: var(--sp-3); }
+  .pr-evidence > h3 { font-size: 15px; }
+  .pr-evidence .drawer-body { display: block; padding: 0; }
+  .pr-evidence section { margin-top: var(--sp-3); }
+}

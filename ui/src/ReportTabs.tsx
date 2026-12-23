@@ -1,10 +1,11 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { ReportData } from "./types";
 import { Verdict } from "./tabs/Verdict";
 import { Evidence } from "./tabs/Evidence";
 import { Compare } from "./tabs/Compare";
 import { HowItWorks } from "./tabs/HowItWorks";
 import { Export } from "./tabs/Export";
+import { endPrint, preparePrint } from "./print";
 
 const TABS = [
   { id: "verdict", label: "Verdict" },
@@ -17,12 +18,22 @@ const TABS = [
 export type TabId = (typeof TABS)[number]["id"];
 
 export function ReportTabs(
-  { data, initialTab = "verdict" }: { data: ReportData; initialTab?: TabId },
+  { data, sample, initialTab = "verdict" }: { data: ReportData; sample?: boolean; initialTab?: TabId },
 ) {
   const [active, setActive] = useState(() => {
     const i = TABS.findIndex((t) => t.id === initialTab);
     return i < 0 ? 0 : i;
   });
+  useEffect(() => {
+    const before = () => preparePrint(data, sample);
+    addEventListener("beforeprint", before);
+    addEventListener("afterprint", endPrint);
+    return () => {
+      removeEventListener("beforeprint", before);
+      removeEventListener("afterprint", endPrint);
+      endPrint();
+    };
+  }, [data, sample]);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function onKey(e: KeyboardEvent, i: number) {
@@ -42,7 +53,7 @@ export function ReportTabs(
     <Evidence vector={data.vector} />,
     <Compare bench={data.bench} />,
     <HowItWorks />,
-    <Export data={data} />,
+    <Export data={data} sample={sample} />,
   ];
 
   return (

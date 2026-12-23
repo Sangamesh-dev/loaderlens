@@ -22,7 +22,7 @@ export function basename(p: string): string {
 // A download name for a scanned file: `<name>.loaderlens.<ext>`. The name can be hostile, so path
 // and shell characters, invisible characters and Windows device names are replaced.
 export function exportName(name: string, ext: string): string {
-  const safe = name.replace(/[<>:"/\\|?*\p{C}\p{Zl}\p{Zp}]/gu, "_").slice(0, 120).trim();
+  const safe = [...name.replace(/[<>:"/\\|?*\p{C}\p{Zl}\p{Zp}]/gu, "_")].slice(0, 120).join("").trim();
   const base = /^[. ]*$/.test(safe) ? "report" : safe.replace(/^(?=(con|prn|aux|nul|com\d|lpt\d)(\.|$))/i, "_");
   return `${base}.loaderlens.${ext}`;
 }
