@@ -12,35 +12,13 @@ LoaderLens runs locally on PyTorch and pandas pickle files. You get one verdict 
 [![CI](https://github.com/sangamesh-dev/loaderlens/actions/workflows/ci.yml/badge.svg)](https://github.com/sangamesh-dev/loaderlens/actions/workflows/ci.yml)
 [![Pages](https://github.com/sangamesh-dev/loaderlens/actions/workflows/pages.yml/badge.svg)](https://github.com/sangamesh-dev/loaderlens/actions/workflows/pages.yml)
 
+## Demo
+
 [![Scanning the sample canary in the browser: progress, verdict per loader, then the evidence for one call](docs/assets/demo.gif)][live]
 
 [Try it in your browser →][live] The file you drop is scanned on your machine and is never uploaded.
 
-<details>
-<summary><b>Contents</b></summary>
-
-- [Launch video](#launch-video)
-- [The problem](#the-problem)
-- [What's different](#whats-different)
-- [Results](#results)
-- [How it works](#how-it-works)
-- [Example finding](#example-finding)
-- [Quickstart](#quickstart)
-- [Built today](#built-today)
-- [Roadmap](#roadmap)
-- [More](#more): formats, security, privacy, limitations, development, testing, contributing
-
-</details>
-
-## Launch video
-
-<!-- LAUNCH VIDEO: in GitHub's web editor, drag brag.mp4 here. GitHub inserts a link on its own line and
-     shows it as a player. Then delete this comment and the line below. -->
-
-
 https://github.com/user-attachments/assets/8cac779c-ebd3-4020-863a-e828c952afca
-
-
 
 ## The problem
 
@@ -79,6 +57,11 @@ A pickle file can call any Python function while it loads, and many model files 
 
 "Missed" means a malicious sample was called clean. Errors are counted over all 34 generated files; one never runs its canary, so it is in neither group. Every cell is in [bench/RESULTS.md](bench/RESULTS.md), and the raw data in [bench/results.json](bench/results.json).
 
+**Read these numbers with care:** we wrote every sample ourselves, so the corpus reflects what we thought of. The 3 unanalyzable samples are flagged for review, never reported as clean. The other limits are in Security methodology, under [More](#more).
+
+<details>
+<summary>The Compare tab in the report and the demo site</summary>
+
 The Compare tab in the HTML report and the demo site shows the same results. It also lists LoaderLens with its loader rules switched off (`loaderlens-ablation`) and fickling's command line (`fickling-cli`).
 
 <picture>
@@ -86,12 +69,7 @@ The Compare tab in the HTML report and the demo site shows the same results. It 
   <img alt="The Compare tab: missed, false positives, errors, unanalyzable and detection for each tool, with the same numbers as the table above" src="docs/assets/compare-light.png" width="100%">
 </picture>
 
-**Read these numbers with care:**
-
-- We wrote every sample ourselves, so the corpus reflects what we thought of. Three samples rebuild publicly disclosed bypasses.
-- 33 samples is few. One sample moves a rate by about six points.
-- LoaderLens could not analyse 1 of the 16 benign files, and says so.
-- Two samples are left out until the affected vendors have been told. LoaderLens called neither of them clean.
+</details>
 
 ## How it works
 
@@ -145,7 +123,7 @@ Exit codes, checked in this order:
 | 2 | A loader's result could not be determined, or the file could not be read |
 | 0 | No loader reaches anything dangerous or unknown, or the loader blocks the file |
 
-## Built today
+## Features
 
 - A verdict per loader, in the terminal, the HTML report and the browser
 - An evidence view for each finding: opcodes, how the name was resolved, and the result in each loader
@@ -154,12 +132,17 @@ Exit codes, checked in this order:
 - A browser demo with a page on what it does with your file
 - A work budget, so a hostile file ends as unanalyzable and not as a hang
 
+<details>
+<summary>The evidence view for one finding</summary>
+
 This is the evidence view for the `canary.pt` finding above, as the HTML report and the demo site show it: the opcode that names the callable, the one that invokes it, and what each loader does.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/drawer-dark.png">
   <img alt="Evidence drawer for builtins.open: why it is critical, how it was resolved, the opcodes from byte 18 to byte 57, and the result in each loader" src="docs/assets/drawer-light.png" width="100%">
 </picture>
+
+</details>
 
 ## Roadmap
 
@@ -194,6 +177,13 @@ LoaderLens does not model the legacy torch format, tar files or compressed panda
 - **Verdicts are pinned.** [tests/test_golden.py](tests/test_golden.py) compares each recorded verdict field by field, so none can change unnoticed.
 - **Only benign canaries.** No malicious file is created, downloaded or committed. A canary can only write a marker file. The rules are in [corpus/README.md](corpus/README.md).
 - **A fresh review before each merge.** The question is always the same: is there an input where LoaderLens reports less than the real loader runs?
+
+Limits of the [benchmark](#results), besides the one stated there:
+
+- Three samples rebuild publicly disclosed bypasses.
+- 33 samples is few. One sample moves a rate by about six points.
+- LoaderLens could not analyse 1 of the 16 benign files, and says so.
+- Two samples are left out until the affected vendors have been told. LoaderLens called neither of them clean.
 
 </details>
 
