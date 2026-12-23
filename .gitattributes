@@ -1,2 +1,6 @@
 # The SARIF schema is byte-pinned by sha256 in tests/test_report.py: never normalize its endings.
 tests/data/sarif-schema-2.1.0.json -text
+# The report build must give the same bytes on Windows and Linux (CI compares them): with CRLF in
+# ui/index.html, Vite leaves an extra blank line.
+ui/index.html text eol=lf
+src/loaderlens/data/report_template.html text eol=lf

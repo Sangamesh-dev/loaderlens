@@ -25,7 +25,7 @@ def main() -> int:
     if PLACEHOLDER not in html:
         print(f"built HTML is missing the {PLACEHOLDER} placeholder", file=sys.stderr)
         return 1
-    DEST.write_text(html, encoding="utf-8")
+    DEST.write_text(html, encoding="utf-8", newline="\n")
     print(f"copied {built} -> {DEST} ({DEST.stat().st_size} bytes)")
     return 0
 
