@@ -18,7 +18,11 @@ LoaderLens runs locally on PyTorch and pandas pickle files. You get one verdict 
 
 [Try it in your browser →][live] The file you drop is scanned on your machine and is never uploaded.
 
-https://github.com/user-attachments/assets/8cac779c-ebd3-4020-863a-e828c952afca
+
+
+https://github.com/user-attachments/assets/ebbbeeed-f77c-4d2c-8ac8-38acfc8fdc3f
+
+
 
 ## The problem
 
