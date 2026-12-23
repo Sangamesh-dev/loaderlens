@@ -36,7 +36,11 @@ LoaderLens runs locally on PyTorch and pandas pickle files. You get one verdict 
 
 <!-- LAUNCH VIDEO: in GitHub's web editor, drag brag.mp4 here. GitHub inserts a link on its own line and
      shows it as a player. Then delete this comment and the line below. -->
-*Video coming soon.*
+
+
+https://github.com/user-attachments/assets/8cac779c-ebd3-4020-863a-e828c952afca
+
+
 
 ## The problem
 
