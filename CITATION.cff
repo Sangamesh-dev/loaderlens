@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: If you use LoaderLens, please cite it as below, with the commit you used.
+type: software
+title: "LoaderLens: loader-faithful static analysis of pickle-based ML model files"
+abstract: >-
+  A local static scanner for PyTorch and pandas pickle files. It predicts what
+  each supported loader version and mode would run while loading a file, without
+  executing anything from it, and gives one verdict per loader.
+authors:
+  - family-names: Dandin
+    given-names: Sangamesh Girish
+license: Apache-2.0
+repository-code: "https://github.com/Sangamesh-dev/loaderlens"
+url: "https://sangamesh-dev.github.io/loaderlens/"
+keywords:
+  - pickle
+  - model-security
+  - static-analysis
+  - pytorch
+  - pandas

@@ -1,16 +1,23 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-  <img alt="LoaderLens" src="docs/assets/banner-light.svg" width="100%">
-</picture>
+<div align="center">
+
+# LoaderLens
 
 **Find hidden code in AI model files. A static security scanner that predicts how real loaders behave, without executing untrusted code.**
-
-LoaderLens runs locally on PyTorch and pandas pickle files. You get one verdict per loader version and mode, with the opcodes behind it.
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-3A404B)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3A404B)](pyproject.toml)
 [![CI](https://github.com/sangamesh-dev/loaderlens/actions/workflows/ci.yml/badge.svg)](https://github.com/sangamesh-dev/loaderlens/actions/workflows/ci.yml)
 [![Pages](https://github.com/sangamesh-dev/loaderlens/actions/workflows/pages.yml/badge.svg)](https://github.com/sangamesh-dev/loaderlens/actions/workflows/pages.yml)
+
+[Live demo][live] ·
+[How it works](#how-it-works) ·
+[Benchmark](#results) ·
+[Install](#quickstart) ·
+[Security](#security)
+
+</div>
+
+LoaderLens scans PyTorch and pandas pickle files on your own machine. It gives you one verdict per loader version and mode, with the opcodes behind it.
 
 ## Demo
 
@@ -18,11 +25,7 @@ LoaderLens runs locally on PyTorch and pandas pickle files. You get one verdict 
 
 [Try it in your browser →][live] The file you drop is scanned on your machine and is never uploaded.
 
-
-
 https://github.com/user-attachments/assets/ebbbeeed-f77c-4d2c-8ac8-38acfc8fdc3f
-
-
 
 ## The problem
 
@@ -37,10 +40,9 @@ A pickle file can call any Python function while it loads, and many model files 
 
 *Same bytes, different loaders, different outcomes. The four scanners we benchmarked give one answer per file; LoaderLens gives one per loader.*
 
-- **A verdict per loader.** Every loader version and mode gets its own result, so you can see which one is exposed.
-- **The loader's own error handling.** When a stream is malformed, LoaderLens follows what the real loader does next. pandas, for example, [retries with a second unpickler](https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L228-L254).
-- **Callables are classified.** Each one is a direct sink, a known gadget, an allowed constructor or unknown. Unknown is reported; it never passes as safe.
-- **Nothing is executed.** Names in the file stay strings. LoaderLens never imports them and never calls a loader.
+Each loader version and mode gets its own result, so you can see which one is exposed. When a stream is malformed, LoaderLens follows what the real loader does next; pandas, for example, [retries with a second unpickler](https://github.com/pandas-dev/pandas/blob/v3.1.2/pandas/io/pickle.py#L228-L254).
+
+Every callable is classified as a direct sink, a known gadget, an allowed constructor or unknown. An unknown one is reported and never passes as safe. Nothing in the file is executed: names stay strings, and LoaderLens never imports them or calls a loader.
 
 ## Results
 
@@ -61,7 +63,8 @@ A pickle file can call any Python function while it loads, and many model files 
 
 "Missed" means a malicious sample was called clean. Errors are counted over all 34 generated files; one never runs its canary, so it is in neither group. Every cell is in [bench/RESULTS.md](bench/RESULTS.md), and the raw data in [bench/results.json](bench/results.json).
 
-**Read these numbers with care:** we wrote every sample ourselves, so the corpus reflects what we thought of. The 3 unanalyzable samples are flagged for review, never reported as clean. The other limits are in Security methodology, under [More](#more).
+> [!NOTE]
+> We wrote every sample ourselves, so the corpus reflects what we thought of. The 3 unanalyzable samples are flagged for review and never reported as clean. The other limits of the benchmark are under [Limitations](#limitations).
 
 <details>
 <summary>The Compare tab in the report and the demo site</summary>
@@ -127,6 +130,8 @@ Exit codes, checked in this order:
 | 2 | A loader's result could not be determined, or the file could not be read |
 | 0 | No loader reaches anything dangerous or unknown, or the loader blocks the file |
 
+The `canary.pt` scan above exits with 1.
+
 ## Features
 
 - A verdict per loader, in the terminal, the HTML report and the browser
@@ -148,6 +153,44 @@ This is the evidence view for the `canary.pt` finding above, as the HTML report 
 
 </details>
 
+## Limitations
+
+> [!IMPORTANT]
+> A clean verdict covers only the loader versions that were checked, out of torch 2.15.0, torch 2.5.1 and pandas 3.1.2 `read_pickle`. It says nothing about any other loader or version.
+
+- LoaderLens looks at what runs during loading. It does not judge weights, or code you run afterwards.
+- It does not model the legacy torch format, tar files or compressed pandas pickles yet, and reports them as unanalyzable.
+- Reports list at most 1,000 findings per loader. Counts and verdicts always cover all of them.
+- The benchmark is small. With 33 samples, one sample moves a rate by about six points. Three of them rebuild publicly disclosed bypasses.
+- In the benchmark, LoaderLens could not analyse 1 of the 16 benign files, and says so.
+- Two samples are left out of the benchmark until the affected vendors have been told. LoaderLens called neither of them clean.
+
+The model file is the only untrusted input; LoaderLens reads its bytes and nothing else from it. The [threat model](docs/ARCHITECTURE.md#7-trust-boundaries--the-tools-own-threat-model) lists each threat with its test, or a TODO where there is none yet.
+
+## Security
+
+If you find a way past the scanner, please report it privately, as described in [SECURITY.md](SECURITY.md). That page also covers this project's own dependencies.
+
+> [!WARNING]
+> Never attach or commit a real malicious file. Describe it, or rebuild it as a benign canary that only writes a marker file.
+
+<details>
+<summary>Security methodology</summary>
+
+- Oracle tests load files the test has just made with the real torch and pandas, and compare what happened with the prediction.
+- [tests/test_golden.py](tests/test_golden.py) compares each recorded verdict field by field, so none can change unnoticed.
+- No malicious file is created, downloaded or committed. A canary can only write a marker file. The rules are in [corpus/README.md](corpus/README.md).
+- Each merge gets a fresh review, and the question is always the same: is there an input where LoaderLens reports less than the real loader runs?
+
+</details>
+
+<details>
+<summary>Privacy</summary>
+
+The command-line tool makes no network calls. The demo site runs the same Python code in your browser through Pyodide, which it downloads from `cdn.jsdelivr.net`. The file you drop stays in the browser tab, and a [browser test](tests/e2e/test_site.py) checks that none of it is sent anywhere.
+
+</details>
+
 ## Roadmap
 
 None of this exists yet:
@@ -157,6 +200,19 @@ None of this exists yet:
 - A GitHub Action
 - A page to compare loaders side by side
 - Reachability analysis for unknown callables
+
+## Citation
+
+If you use LoaderLens in your work, please cite the repository and the commit you used, because there is no release yet. GitHub's "Cite this repository" button reads [CITATION.cff](CITATION.cff).
+
+```bibtex
+@software{dandin2026loaderlens,
+  author = {Dandin, Sangamesh Girish},
+  title  = {{LoaderLens}: loader-faithful static analysis of pickle-based ML model files},
+  year   = {2026},
+  url    = {https://github.com/Sangamesh-dev/loaderlens}
+}
+```
 
 ## More
 
@@ -170,42 +226,7 @@ None of this exists yet:
 
 PyTorch files are recognised by content. For pandas, a compression extension such as `.gz` counts too, because `read_pickle` goes by it.
 
-LoaderLens does not model the legacy torch format, tar files or compressed pandas pickles yet, and reports them as unanalyzable. `torch.load` also reads a raw pickle through its legacy path, so a clean raw pickle exits with 2. If you only load it with pandas, use `--profiles P1`.
-
-</details>
-
-<details>
-<summary>Security methodology</summary>
-
-- **Real loaders check the model.** Oracle tests load files the test has just made with the real torch and pandas, and compare what happened with the prediction.
-- **Verdicts are pinned.** [tests/test_golden.py](tests/test_golden.py) compares each recorded verdict field by field, so none can change unnoticed.
-- **Only benign canaries.** No malicious file is created, downloaded or committed. A canary can only write a marker file. The rules are in [corpus/README.md](corpus/README.md).
-- **A fresh review before each merge.** The question is always the same: is there an input where LoaderLens reports less than the real loader runs?
-
-Limits of the [benchmark](#results), besides the one stated there:
-
-- Three samples rebuild publicly disclosed bypasses.
-- 33 samples is few. One sample moves a rate by about six points.
-- LoaderLens could not analyse 1 of the 16 benign files, and says so.
-- Two samples are left out until the affected vendors have been told. LoaderLens called neither of them clean.
-
-</details>
-
-<details>
-<summary>Privacy</summary>
-
-The command-line tool makes no network calls. The demo site runs the same Python code in your browser through Pyodide, which it downloads from `cdn.jsdelivr.net`. The file you drop stays in the browser tab, and a [browser test](tests/e2e/test_site.py) checks that none of it is sent anywhere.
-
-</details>
-
-<details>
-<summary>Threat model and limitations</summary>
-
-The model file is the only untrusted input. LoaderLens reads its bytes and nothing else from it. The [threat model](docs/ARCHITECTURE.md#7-trust-boundaries--the-tools-own-threat-model) lists each threat with its test, or a TODO where there is none yet.
-
-- A clean verdict covers the loader versions in the table above and nothing else.
-- LoaderLens looks at what runs during loading. It does not judge weights, or code you run afterwards.
-- Reports list at most 1,000 findings per loader. Counts and verdicts always cover all of them.
+`torch.load` also reads a raw pickle through its legacy path, which LoaderLens does not model yet, so a clean raw pickle exits with 2. If you only load it with pandas, use `--profiles P1`.
 
 </details>
 
@@ -245,7 +266,7 @@ Counts are from Windows with Python 3.12, 2026-12-23. The oracle runs need their
 <details>
 <summary>Contributing</summary>
 
-Issues and pull requests are welcome. Start a bug fix with a test that fails. Never attach or commit a real malicious file: describe it, or rebuild it as a benign canary. If you found a way past the scanner, please follow [SECURITY.md](SECURITY.md) first.
+Issues and pull requests are welcome. Start a bug fix with a test that fails. The warning under [Security](#security) applies here too. If you found a way past the scanner, please follow [SECURITY.md](SECURITY.md) first.
 
 </details>
 
