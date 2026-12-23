@@ -5,7 +5,7 @@
 
 ## Context
 
-LoaderLens's verdicts must be reproducible, auditable and available offline (CLAUDE.md hard rules: no network, local-first). An LLM's output is non-deterministic and needs a network service or a large local model. It can also be steered by text inside the scanned file, for example strings embedded in a pickle. Prior work already covers ML-based detection (SafePickle, arXiv 2602.19818; see COMPETITORS.md), so it is not a differentiator for us.
+LoaderLens's verdicts must be reproducible, auditable and available offline (SCOPE.md hard rules: no network, local-first). An LLM's output is non-deterministic and needs a network service or a large local model. It can also be steered by text inside the scanned file, for example strings embedded in a pickle. Prior work already covers ML-based detection (SafePickle, arXiv 2602.19818; see COMPETITORS.md), so it is not a differentiator for us.
 
 ## Decision
 

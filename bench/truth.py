@@ -7,7 +7,7 @@ corpus bug and stops the run. The marker is a RELATIVE name written into each ch
 parallel children never share a marker file.
 
 Loading real files is confined to this module and bench/.venv (the benchmark's oracle). The project
-tool and its tests never do this; detection code never calls a real loader (CLAUDE.md).
+tool and its tests never do this; detection code never calls a real loader (docs/SCOPE.md).
 """
 
 import concurrent.futures as cf

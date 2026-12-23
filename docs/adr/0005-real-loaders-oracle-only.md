@@ -11,7 +11,7 @@ We target two torch versions whose behaviour differs (T1 at 2.15.0 vs T8 at 2.5.
 
 ## Decision
 
-- **Real loaders run only in tests marked `@pytest.mark.oracle`**, and only on benign canary bytes that the same test built in `tmp_path` (CLAUDE.md, `corpus/README.md`).
+- **Real loaders run only in tests marked `@pytest.mark.oracle`**, and only on benign canary bytes that the same test built in `tmp_path` (`docs/SCOPE.md`, `corpus/README.md`).
 - **Oracle tests are deselected by default** (`pyproject.toml`: `addopts = "-m 'not oracle'"`; BUILT).
 - **Detection code never calls a loader.**
 - **Each pinned library version gets its own venv:**

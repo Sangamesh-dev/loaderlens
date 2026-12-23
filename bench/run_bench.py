@@ -54,7 +54,7 @@ def _loaderlens(path: Path, ablation: bool) -> str:
     rc = _run(cmd).returncode
     if rc == 1:  # a SINK or UNKNOWN_CALLABLE: a confirmed detection
         return "detected"
-    if rc == 2:  # UNANALYZABLE: flagged for review, never clean (CLAUDE.md), but not a sink claim
+    if rc == 2:  # UNANALYZABLE: flagged for review, never clean (ADR 0001), but not a sink claim
         return "unanalyzable"
     if rc in (0, 3):  # clean, or no profile applies (no claim)
         return "clean"
