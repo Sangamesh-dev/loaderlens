@@ -106,7 +106,7 @@ def _records(*names: str) -> list[tuple[str, bytes]]:
 
 
 # Crafted torch-style zips for the container oracle (tests/test_containers_oracle.py) and the
-# matching policy test (tests/test_containers.py). A bytes value is the whole file, not a zip.
+# matching policy test (tests/test_containers.py). A bytes value is the whole file.
 TORCH_ZIP_CASES: dict[str, list[tuple[str, bytes]] | bytes] = {
     "baseline": _records("archive/data.pkl", "archive/version"),
     "two_prefixes": _records("a/data.pkl", "a/version", "b/data.pkl", "b/version"),
@@ -141,6 +141,13 @@ TORCH_ZIP_CASES: dict[str, list[tuple[str, bytes]] | bytes] = {
     ),
     "constants_outside_prefix": _records(
         "archive/data.pkl", "archive/version", "other/constants.pkl"
+    ),
+    "root_data_pkl": _records("data.pkl", "version"),
+    "root_data_pkl_then_archive": _records("data.pkl", "archive/data.pkl", "archive/version"),
+    # one record, and its local header has another name (picklescan's malicious1_central_directory
+    # test file, with a benign payload)
+    "root_header_name_differs": _zip_bytes(_records("data.pkl")).replace(
+        b"data.pkl", b"datap.kl", 1
     ),
     "pk_magic_garbage": b"PK\x03\x04" + b"\x00" * 60,  # torch 4-byte check: zip; is_zipfile: no
     "legacy_pickle_then_zip": b"",  # head + baseline zip: see _HEADS

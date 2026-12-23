@@ -253,9 +253,9 @@ Rebuild both before you run the tests: some of them read the built files.
 
 | Command | Last run |
 |---|---|
-| `python -m pytest -q` | 712 passed, 1 skipped |
-| `python -m pytest -q -m oracle` with torch 2.15.0 | 585 passed, 1 skipped |
-| `python -m pytest -q -m oracle` with torch 2.5.1 | 585 passed, 1 skipped |
+| `python -m pytest -q` | 715 passed, 1 skipped |
+| `python -m pytest -q -m oracle` with torch 2.15.0 | 597 passed, 1 skipped |
+| `python -m pytest -q -m oracle` with torch 2.5.1 | 597 passed, 1 skipped |
 | `python -m pytest -q -m e2e` (needs Playwright) | 24 passed |
 | `npm test` in `ui/` | 127 passed |
 
