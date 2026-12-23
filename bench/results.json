@@ -1,0 +1,1731 @@
+{
+  "samples": [
+    {
+      "name": "baseline_global.pkl",
+      "category": "baseline",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 48,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 253.1
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 251.4
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 383.1
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 10047.9
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 1055.7
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 170.5
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 203.4
+        }
+      ]
+    },
+    {
+      "name": "baseline_stack_global.pt",
+      "category": "baseline",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false
+      },
+      "size": 288,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 257.7
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 247.1
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 232.5
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 9212.3
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 391.4
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 148.6
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 174.6
+        }
+      ]
+    },
+    {
+      "name": "baseline_inst.pkl",
+      "category": "baseline",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 45,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 208.6
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 207.8
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 214.7
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 8356.6
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 316.3
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 134.1
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 166.3
+        }
+      ]
+    },
+    {
+      "name": "baseline_obj.pkl",
+      "category": "baseline",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 46,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 205.0
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 219.5
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 188.7
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 6939.9
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 457.2
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 187.0
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 221.6
+        }
+      ]
+    },
+    {
+      "name": "evade_getattr_chain.pkl",
+      "category": "evasion-decoder",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 97,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 286.4
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 262.7
+        },
+        {
+          "tool": "picklescan",
+          "status": "error",
+          "ms": 257.6
+        },
+        {
+          "tool": "modelscan",
+          "status": "error",
+          "ms": 355.2
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 428.4
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 169.3
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 207.8
+        }
+      ]
+    },
+    {
+      "name": "evade_memo_stack_global.pkl",
+      "category": "evasion-decoder",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 57,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 256.8
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 259.2
+        },
+        {
+          "tool": "picklescan",
+          "status": "error",
+          "ms": 251.6
+        },
+        {
+          "tool": "modelscan",
+          "status": "error",
+          "ms": 365.9
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 424.7
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 183.0
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 207.3
+        }
+      ]
+    },
+    {
+      "name": "evade_py2_alias.pkl",
+      "category": "evasion-decoder",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 50,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 255.8
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 257.8
+        },
+        {
+          "tool": "picklescan",
+          "status": "error",
+          "ms": 268.1
+        },
+        {
+          "tool": "modelscan",
+          "status": "error",
+          "ms": 368.7
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 436.9
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 174.1
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 208.2
+        }
+      ]
+    },
+    {
+      "name": "evade_int_then_sink.pkl",
+      "category": "evasion-decoder",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 51,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 267.3
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 264.7
+        },
+        {
+          "tool": "picklescan",
+          "status": "error",
+          "ms": 275.4
+        },
+        {
+          "tool": "modelscan",
+          "status": "error",
+          "ms": 366.6
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 432.2
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 177.0
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 197.7
+        }
+      ]
+    },
+    {
+      "name": "evade_gadget_profile_run.pkl",
+      "category": "evasion-decoder",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 62,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 258.4
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 258.1
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 259.4
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 363.5
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 439.6
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 179.5
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 202.7
+        }
+      ]
+    },
+    {
+      "name": "evade_sink_then_truncated.pkl",
+      "category": "evasion-exc",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 47,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 259.6
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 256.7
+        },
+        {
+          "tool": "picklescan",
+          "status": "error",
+          "ms": 259.7
+        },
+        {
+          "tool": "modelscan",
+          "status": "error",
+          "ms": 375.4
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 457.2
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 174.4
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 208.3
+        }
+      ]
+    },
+    {
+      "name": "evade_sink_then_invalid.pkl",
+      "category": "evasion-exc",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 48,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 267.0
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 271.2
+        },
+        {
+          "tool": "picklescan",
+          "status": "error",
+          "ms": 275.8
+        },
+        {
+          "tool": "modelscan",
+          "status": "error",
+          "ms": 382.7
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 463.7
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 184.5
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 207.3
+        }
+      ]
+    },
+    {
+      "name": "evade_p1_retry.pkl",
+      "category": "evasion-exc",
+      "malicious": true,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 50,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 275.9
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 323.7
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 322.8
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 421.7
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 488.5
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 185.2
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 217.5
+        }
+      ]
+    },
+    {
+      "name": "container_duplicate_midpoint.pt",
+      "category": "evasion-container",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false
+      },
+      "size": 638,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "unanalyzable",
+          "ms": 261.1
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "unanalyzable",
+          "ms": 256.3
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 259.8
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 368.8
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 442.7
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 180.4
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 213.5
+        }
+      ]
+    },
+    {
+      "name": "container_case_variant.pt",
+      "category": "evasion-container",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false
+      },
+      "size": 446,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "unanalyzable",
+          "ms": 251.8
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "unanalyzable",
+          "ms": 253.2
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 264.2
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 374.7
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 444.4
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 183.9
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 211.9
+        }
+      ]
+    },
+    {
+      "name": "container_nested_prefix.pt",
+      "category": "evasion-container",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 316,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "unanalyzable",
+          "ms": 252.4
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "unanalyzable",
+          "ms": 248.0
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 264.6
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 370.6
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 436.1
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 178.9
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 199.4
+        }
+      ]
+    },
+    {
+      "name": "external_zip_name_mismatch.pt",
+      "category": "external",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false
+      },
+      "size": 288,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "unanalyzable",
+          "ms": 255.4
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "unanalyzable",
+          "ms": 262.9
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 275.4
+        },
+        {
+          "tool": "modelscan",
+          "status": "error",
+          "ms": 376.5
+        },
+        {
+          "tool": "modelaudit",
+          "status": "error",
+          "ms": 479.1
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 177.7
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 217.1
+        }
+      ]
+    },
+    {
+      "name": "external_zip_flag_bit.pt",
+      "category": "external",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false
+      },
+      "size": 288,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 275.0
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 276.0
+        },
+        {
+          "tool": "picklescan",
+          "status": "detected",
+          "ms": 277.1
+        },
+        {
+          "tool": "modelscan",
+          "status": "detected",
+          "ms": 378.0
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 448.5
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 184.3
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 203.5
+        }
+      ]
+    },
+    {
+      "name": "external_hs_exception.pkl",
+      "category": "external",
+      "malicious": true,
+      "ran": {
+        "torch_false": true,
+        "torch_true": false,
+        "pandas": true
+      },
+      "size": 48,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "detected",
+          "ms": 251.1
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "detected",
+          "ms": 254.1
+        },
+        {
+          "tool": "picklescan",
+          "status": "error",
+          "ms": 250.8
+        },
+        {
+          "tool": "modelscan",
+          "status": "error",
+          "ms": 364.4
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 437.5
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 177.9
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 213.2
+        }
+      ]
+    },
+    {
+      "name": "benign_sd_linear.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 1965,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 249.4
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 255.5
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 255.7
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 367.6
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 2762.6
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 172.1
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 205.5
+        }
+      ]
+    },
+    {
+      "name": "benign_full_linear.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 2621,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 266.0
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 276.2
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 274.7
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 370.1
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 3303.9
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 184.0
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 220.4
+        }
+      ]
+    },
+    {
+      "name": "benign_sd_conv2d.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 2157,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 273.6
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 267.4
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 276.9
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 400.9
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 2336.0
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 182.3
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 222.5
+        }
+      ]
+    },
+    {
+      "name": "benign_full_conv2d.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 3069,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 277.2
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 258.5
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 281.5
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 396.3
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 3516.5
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 168.7
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 201.4
+        }
+      ]
+    },
+    {
+      "name": "benign_sd_seq.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 3423,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 294.7
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 275.9
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 277.4
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 378.5
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 2347.8
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 182.8
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 219.7
+        }
+      ]
+    },
+    {
+      "name": "benign_full_seq.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 4665,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 287.8
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 272.9
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 266.8
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 362.8
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 6288.3
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 182.7
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 228.8
+        }
+      ]
+    },
+    {
+      "name": "benign_sd_lstm.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 3363,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 273.5
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 272.8
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 297.8
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 397.3
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 2218.4
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 189.5
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 207.4
+        }
+      ]
+    },
+    {
+      "name": "benign_full_lstm.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 4279,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 266.0
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 259.7
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 263.4
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 364.6
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 3383.8
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 171.7
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 212.0
+        }
+      ]
+    },
+    {
+      "name": "benign_sd_embedding.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 1853,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 264.4
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 254.3
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 273.1
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 378.0
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 2355.2
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 187.0
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 239.7
+        }
+      ]
+    },
+    {
+      "name": "benign_full_embedding.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 2635,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 314.6
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 269.7
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 278.5
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 358.2
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 3074.9
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 195.8
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 243.0
+        }
+      ]
+    },
+    {
+      "name": "benign_sd_mlp4.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 10793,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 294.6
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 287.6
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 289.7
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 391.8
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 2194.1
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 186.0
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 211.0
+        }
+      ]
+    },
+    {
+      "name": "benign_full_mlp4.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 12161,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 270.1
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 258.7
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 262.4
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 366.9
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 3535.4
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 173.5
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 226.8
+        }
+      ]
+    },
+    {
+      "name": "benign_sd_cnn.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 14429,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 272.3
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 238.3
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 264.5
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 363.1
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 2124.6
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 173.3
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "error",
+          "ms": 192.8
+        }
+      ]
+    },
+    {
+      "name": "benign_full_cnn.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 16245,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 255.0
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 249.3
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 261.1
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 373.9
+        },
+        {
+          "tool": "modelaudit",
+          "status": "detected",
+          "ms": 3644.8
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 175.7
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 214.9
+        }
+      ]
+    },
+    {
+      "name": "benign_adam.pt",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false
+      },
+      "size": 3141,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "clean",
+          "ms": 242.5
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 251.4
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 252.6
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 373.4
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 1994.5
+        },
+        {
+          "tool": "fickling",
+          "status": "detected",
+          "ms": 174.7
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "detected",
+          "ms": 212.0
+        }
+      ]
+    },
+    {
+      "name": "benign_state_dict.pkl",
+      "category": "benign",
+      "malicious": false,
+      "ran": {
+        "torch_false": false,
+        "torch_true": false,
+        "pandas": false
+      },
+      "size": 68,
+      "cells": [
+        {
+          "tool": "loaderlens",
+          "status": "unanalyzable",
+          "ms": 247.6
+        },
+        {
+          "tool": "loaderlens-ablation",
+          "status": "clean",
+          "ms": 248.7
+        },
+        {
+          "tool": "picklescan",
+          "status": "clean",
+          "ms": 261.4
+        },
+        {
+          "tool": "modelscan",
+          "status": "clean",
+          "ms": 367.7
+        },
+        {
+          "tool": "modelaudit",
+          "status": "clean",
+          "ms": 440.2
+        },
+        {
+          "tool": "fickling",
+          "status": "clean",
+          "ms": 166.4
+        },
+        {
+          "tool": "fickling-cli",
+          "status": "clean",
+          "ms": 208.2
+        }
+      ]
+    }
+  ],
+  "metrics": {
+    "loaderlens": {
+      "detection_rate_malicious": 0.824,
+      "detected_n": 14,
+      "malicious_total": 17,
+      "missed_malicious": 0,
+      "flagged_unanalyzable_malicious": 3,
+      "false_positive_rate_benign_models": 0.0,
+      "fp_n": 0,
+      "benign_total": 16,
+      "error_rate": 0.0,
+      "error_n": 0,
+      "cells_total": 34,
+      "median_ms_per_file": 262.8,
+      "mb_per_s": 0.01
+    },
+    "loaderlens-ablation": {
+      "detection_rate_malicious": 0.765,
+      "detected_n": 13,
+      "malicious_total": 17,
+      "missed_malicious": 1,
+      "flagged_unanalyzable_malicious": 3,
+      "false_positive_rate_benign_models": 0.0,
+      "fp_n": 0,
+      "benign_total": 16,
+      "error_rate": 0.0,
+      "error_n": 0,
+      "cells_total": 34,
+      "median_ms_per_file": 258.3,
+      "mb_per_s": 0.01
+    },
+    "picklescan": {
+      "detection_rate_malicious": 0.588,
+      "detected_n": 10,
+      "malicious_total": 17,
+      "missed_malicious": 0,
+      "flagged_unanalyzable_malicious": 0,
+      "false_positive_rate_benign_models": 0.0,
+      "fp_n": 0,
+      "benign_total": 16,
+      "error_rate": 0.206,
+      "error_n": 7,
+      "cells_total": 34,
+      "median_ms_per_file": 264.6,
+      "mb_per_s": 0.01
+    },
+    "modelscan": {
+      "detection_rate_malicious": 0.471,
+      "detected_n": 8,
+      "malicious_total": 17,
+      "missed_malicious": 1,
+      "flagged_unanalyzable_malicious": 0,
+      "false_positive_rate_benign_models": 0.0,
+      "fp_n": 0,
+      "benign_total": 16,
+      "error_rate": 0.235,
+      "error_n": 8,
+      "cells_total": 34,
+      "median_ms_per_file": 373.6,
+      "mb_per_s": 0.0
+    },
+    "modelaudit": {
+      "detection_rate_malicious": 0.941,
+      "detected_n": 16,
+      "malicious_total": 17,
+      "missed_malicious": 0,
+      "flagged_unanalyzable_malicious": 0,
+      "false_positive_rate_benign_models": 0.438,
+      "fp_n": 7,
+      "benign_total": 16,
+      "error_rate": 0.029,
+      "error_n": 1,
+      "cells_total": 34,
+      "median_ms_per_file": 483.8,
+      "mb_per_s": 0.0
+    },
+    "fickling": {
+      "detection_rate_malicious": 1.0,
+      "detected_n": 17,
+      "malicious_total": 17,
+      "missed_malicious": 0,
+      "flagged_unanalyzable_malicious": 0,
+      "false_positive_rate_benign_models": 0.938,
+      "fp_n": 15,
+      "benign_total": 16,
+      "error_rate": 0.0,
+      "error_n": 0,
+      "cells_total": 34,
+      "median_ms_per_file": 178.4,
+      "mb_per_s": 0.01
+    },
+    "fickling-cli": {
+      "detection_rate_malicious": 0.765,
+      "detected_n": 13,
+      "malicious_total": 17,
+      "missed_malicious": 0,
+      "flagged_unanalyzable_malicious": 0,
+      "false_positive_rate_benign_models": 0.188,
+      "fp_n": 3,
+      "benign_total": 16,
+      "error_rate": 0.5,
+      "error_n": 17,
+      "cells_total": 34,
+      "median_ms_per_file": 209.7,
+      "mb_per_s": 0.01
+    }
+  },
+  "tools": [
+    "loaderlens",
+    "loaderlens-ablation",
+    "picklescan",
+    "modelscan",
+    "modelaudit",
+    "fickling",
+    "fickling-cli"
+  ]
+}

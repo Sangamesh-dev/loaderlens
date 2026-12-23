@@ -360,7 +360,7 @@ def test_a_long_string_operand_is_checked_quickly() -> None:
     assert time.perf_counter() - start < 0.5
 
 
-# --- found by the second fresh reviewer (df9e374) -------------------------------------------------
+# --- found by the second fresh reviewer (e9f6c7b) -------------------------------------------------
 
 SYSTEM = b"cos\nsystem\n)R0"  # scanned, never loaded
 

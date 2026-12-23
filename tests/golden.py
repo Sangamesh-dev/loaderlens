@@ -1,4 +1,4 @@
-"""Golden verdict vectors: what the engine said at master e98702e, before the
+"""Golden verdict vectors: what the engine said at master 3749436, before the
 descriptive fields were added. tests/test_golden.py compares only the fields that existed then, so
 new fields may appear but no verdict, effect, outcome, severity, note, finding or exit code may
 move.

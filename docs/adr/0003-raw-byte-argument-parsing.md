@@ -1,6 +1,6 @@
 # ADR 0003: Parse security-relevant opcode arguments from raw bytes
 
-- **Status:** Accepted; BUILT 2026-12-21 (commits 924d1d0 and 91e1528)
+- **Status:** Accepted; BUILT 2026-12-21 (commits 88518e8 and d8fac1b)
 - **Date:** 2026-12-12
 - **Amended:** 2026-12-21. Names follow the code, and the STRING family is scoped out; see "Amendment log" below.
 

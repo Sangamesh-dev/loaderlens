@@ -1,5 +1,5 @@
 """No verdict-logic change: every bench corpus sample and benign model still gets the verdict
-vector recorded at master e98702e (tests/golden.py)."""
+vector recorded at master 3749436 (tests/golden.py)."""
 
 import json
 from pathlib import Path
