@@ -3,9 +3,9 @@
   <img alt="LoaderLens" src="docs/assets/banner-light.svg" width="100%">
 </picture>
 
-**LoaderLens tells you what a pickle-based model file would do in each loader, without running it.**
+**Find hidden code in AI model files. A static security scanner that predicts how real loaders behave, without executing untrusted code.**
 
-It is a local, static scanner for PyTorch and pandas pickle files. You get one verdict per loader version and mode, with the opcodes behind it.
+LoaderLens runs locally on PyTorch and pandas pickle files. You get one verdict per loader version and mode, with the opcodes behind it.
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-3A404B)](LICENSE)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3A404B)](pyproject.toml)
@@ -15,6 +15,28 @@ It is a local, static scanner for PyTorch and pandas pickle files. You get one v
 [![Scanning the sample canary in the browser: progress, verdict per loader, then the evidence for one call](docs/assets/demo.gif)][live]
 
 [Try it in your browser →][live] The file you drop is scanned on your machine and is never uploaded.
+
+<details>
+<summary><b>Contents</b></summary>
+
+- [Launch video](#launch-video)
+- [The problem](#the-problem)
+- [What's different](#whats-different)
+- [Results](#results)
+- [How it works](#how-it-works)
+- [Example finding](#example-finding)
+- [Quickstart](#quickstart)
+- [Built today](#built-today)
+- [Roadmap](#roadmap)
+- [More](#more): formats, security, privacy, limitations, development, testing, contributing
+
+</details>
+
+## Launch video
+
+<!-- LAUNCH VIDEO: in GitHub's web editor, drag brag.mp4 here. GitHub inserts a link on its own line and
+     shows it as a player. Then delete this comment and the line below. -->
+*Video coming soon.*
 
 ## The problem
 
@@ -38,6 +60,11 @@ A pickle file can call any Python function while it loads, and many model files 
 
 0 misses, 0 false positives and 0 errors on our 33-sample benchmark (17 malicious, 16 benign) vs 4 other scanners. LoaderLens detected 14 of the 17 malicious samples and flagged the other 3 as unanalyzable, which it never reports as clean; fickling detected all 17, but also flagged 15 of the 16 benign files.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
+  <img alt="Malicious samples detected, of 17: LoaderLens 14 plus 3 unanalyzable, PickleScan 10, ModelScan 8, modelaudit-picklescan 16, fickling 17. Benign files flagged, of 16: LoaderLens 0, PickleScan 0, ModelScan 0, modelaudit-picklescan 7, fickling 15." src="docs/assets/benchmark-light.svg" width="100%">
+</picture>
+
 | Scanner | Detected | Missed | Unanalyzable | False positives | Errors |
 |---|---|---|---|---|---|
 | **LoaderLens 0.0.1** | 14/17 | **0/17** | 3/17 | **0/16** | **0/34** |
@@ -47,6 +74,13 @@ A pickle file can call any Python function while it loads, and many model files 
 | fickling 0.1.13 | 17/17 | 0/17 | n/a | 15/16 | 0/34 |
 
 "Missed" means a malicious sample was called clean. Errors are counted over all 34 generated files; one never runs its canary, so it is in neither group. Every cell is in [bench/RESULTS.md](bench/RESULTS.md), and the raw data in [bench/results.json](bench/results.json).
+
+The Compare tab in the HTML report and the demo site shows the same results. It also lists LoaderLens with its loader rules switched off (`loaderlens-ablation`) and fickling's command line (`fickling-cli`).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/compare-dark.png">
+  <img alt="The Compare tab: missed, false positives, errors, unanalyzable and detection for each tool, with the same numbers as the table above" src="docs/assets/compare-light.png" width="100%">
+</picture>
 
 **Read these numbers with care:**
 
@@ -78,13 +112,6 @@ T8@2.5.1[weights_only=True]    NONE              BLOCKED_BY_LOADER     Unpicklin
 not applicable: P1@3.1.2
 worst: CRITICAL (T2@2.15.0[weights_only=False], T8@2.5.1[default])
 ```
-
-The HTML report and the demo site show the same finding with its evidence: the opcode that names the callable, the one that invokes it, and what each loader does.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/drawer-dark.png">
-  <img alt="Evidence drawer for builtins.open: why it is critical, how it was resolved, the opcodes from byte 18 to byte 57, and the result in each loader" src="docs/assets/drawer-light.png" width="100%">
-</picture>
 
 ## Quickstart
 
@@ -122,6 +149,13 @@ Exit codes, checked in this order:
 - JSON, SARIF 2.1.0 and an offline HTML report
 - A browser demo with a page on what it does with your file
 - A work budget, so a hostile file ends as unanalyzable and not as a hang
+
+This is the evidence view for the `canary.pt` finding above, as the HTML report and the demo site show it: the opcode that names the callable, the one that invokes it, and what each loader does.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/drawer-dark.png">
+  <img alt="Evidence drawer for builtins.open: why it is critical, how it was resolved, the opcodes from byte 18 to byte 57, and the result in each loader" src="docs/assets/drawer-light.png" width="100%">
+</picture>
 
 ## Roadmap
 
@@ -200,7 +234,7 @@ Rebuild both before you run the tests: some of them read the built files.
 
 | Command | Last run |
 |---|---|
-| `python -m pytest -q` | 710 passed, 1 skipped |
+| `python -m pytest -q` | 712 passed, 1 skipped |
 | `python -m pytest -q -m oracle` with torch 2.15.0 | 585 passed, 1 skipped |
 | `python -m pytest -q -m oracle` with torch 2.5.1 | 585 passed, 1 skipped |
 | `python -m pytest -q -m e2e` (needs Playwright) | 24 passed |

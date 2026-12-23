@@ -12,6 +12,15 @@ sys.path.insert(0, str(ROOT / "bench"))
 RESULTS: dict[str, Any] = json.loads((ROOT / "bench/results.json").read_text(encoding="utf-8"))
 OURS = RESULTS["metrics"]["loaderlens"]
 MAL, BEN = OURS["malicious_total"], OURS["benign_total"]
+CHART = [  # the chart's description, one phrase per bar
+    f"{m[k]}/{n} {what}"
+    for t, m in RESULTS["metrics"].items()
+    if t not in ("loaderlens-ablation", "fickling-cli")
+    for k, n, what in [
+        ("detected_n", MAL, "malicious samples detected"),
+        ("fp_n", BEN, "benign files flagged"),
+    ]
+]
 ZEROS = f"{OURS['missed_malicious']} misses, {OURS['fp_n']} false positives"
 
 
@@ -22,6 +31,8 @@ ZEROS = f"{OURS['missed_malicious']} misses, {OURS['fp_n']} false positives"
         ("ui/src/LiveApp.tsx", [ZEROS, f"{MAL + BEN}-sample benchmark"]),
         ("ui/src/invocation.ts", [ZEROS, f"{MAL} malicious, {BEN} benign"]),
         ("bench/RESULTS.md", [f"{MAL} malicious, {BEN} benign models"]),
+        ("docs/assets/benchmark-light.svg", CHART),
+        ("docs/assets/benchmark-dark.svg", CHART),
     ],
 )
 def test_quotes_match_the_results(path: str, quotes: list[str]) -> None:

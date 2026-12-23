@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Draw the README's SVGs into docs/assets/: banner, pipeline, verdict vector, light and dark.
+"""Draw the README's SVGs into docs/assets/: banner, pipeline, verdict vector, benchmark chart, each
+light and dark.
 
 GitHub blocks fonts inside SVGs, so all text becomes outlines. That needs fonttools and brotli,
 which are not project dependencies: run this from a throwaway venv that has them, with the fonts
 from `npm ci` in ui/. Values come from a scan of the site's canary sample; a label that no longer
-matches the scan stops the build.
+matches the scan stops the build. The chart is drawn from bench/results.json.
 """
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -265,6 +267,62 @@ def verdict_vector(theme: str, size: int, lanes: list[tuple[str, str, str, bool]
     s.save(f"verdict-vector-{theme}.svg")
 
 
+TOOLS = {  # README table order
+    "loaderlens": "LoaderLens",
+    "picklescan": "PickleScan",
+    "modelscan": "ModelScan",
+    "modelaudit": "modelaudit-picklescan",
+    "fickling": "fickling",
+}
+
+
+def benchmark(theme: str, metrics: dict[str, dict[str, int]]) -> None:
+    rows = [(name, metrics[tool]) for tool, name in TOOLS.items()]
+    mal, ben = rows[0][1]["malicious_total"], rows[0][1]["benign_total"]
+    s = Svg(
+        theme,
+        292,
+        "Benchmark: detections and false positives",
+        "; ".join(
+            f"{name}: {m['detected_n']}/{mal} malicious samples detected"
+            + (f", {n} more unanalyzable" if (n := m["flagged_unanalyzable_malicious"]) else "")
+            + f", {m['fp_n']}/{ben} benign files flagged"
+            for name, m in rows
+        ),
+    )
+    full, xa, xb = 200, 212, 580  # both bars run from 0 to 100% of their group over `full`
+    s.text("Malicious samples detected", xa, 38, 14, "text", "bold")
+    s.text(f"of {mal}, more is better", xa, 57, 12.5, "muted")
+    s.text("Benign files flagged", xb, 38, 14, "text", "bold")
+    s.text(f"of {ben}, fewer is better", xb, 57, 12.5, "muted")
+
+    def bar(x: float, y: float, share: float, color: str) -> float:
+        w = full * share
+        if w:  # square at the baseline, rounded at the data end
+            d = f"M{x} {y - 7}h{w - 4:.1f}q4 0 4 4v6q0 4-4 4h-{w - 4:.1f}z"
+            s.parts.append(f'<path fill="{s.c[color]}" d="{d}"/>')
+        return x + w
+
+    for i, (name, m) in enumerate(rows):
+        y = 88 + 36 * i
+        s.text(name, 32, y + 4.5, 13, "text", "bold" if i == 0 else "sans", fit=170)
+        end = bar(xa, y, m["detected_n"] / mal, "ok")
+        label = f"{m['detected_n']}/{mal}"
+        if n := m["flagged_unanalyzable_malicious"]:  # an outline, not a detection
+            w = full * n / mal
+            s.line(f"M{end + 2:.1f} {y - 6.5}h{w - 2.5:.1f}v13h-{w - 2.5:.1f}z", "muted", 1)
+            end += w
+            label += f" + {n} unanalyzable"
+        s.text(label, end + 8, y + 4.5, 12.5, "text", fit=xb - 12 - end - 8)
+        end = bar(xb, y, m["fp_n"] / ben, "hot")
+        s.text(f"{m['fp_n']}/{ben}", end + 8, y + 4.5, 12.5, "text")
+    for x in (xa, xb):
+        s.line(f"M{x} 72V248", "line", 1)
+    note = "We wrote every sample. Unanalyzable means flagged for review, never reported as clean."
+    s.text(note, 32, 274, 12.5, "muted", fit=W - 64)
+    s.save(f"benchmark-{theme}.svg")
+
+
 def main() -> None:
     vector = scan_canary()
     size, by_key = vector.file_info.size, {p.key: p for p in vector.verdicts}
@@ -286,11 +344,13 @@ def main() -> None:
     if [bad for *_, bad in lanes] != [False, True, True, False] or f.cls != "direct_sink":
         raise SystemExit("the canary's verdicts changed: redraw the diagrams")
     ops = vector.file_info.opcode_count
+    metrics = json.loads((ROOT / "bench/results.json").read_text(encoding="utf-8"))["metrics"]
     OUT.mkdir(parents=True, exist_ok=True)
     for theme in THEMES:
         banner(theme)
         pipeline(theme, f"{f.module}.{f.name}", f.via, f.pos, f.member, ops, len(by_key))
         verdict_vector(theme, size, lanes)
+        benchmark(theme, metrics)
     print(f"{size} bytes, {ops} opcodes, {f.module}.{f.name} via {f.via} at byte {f.pos}")
 
 
