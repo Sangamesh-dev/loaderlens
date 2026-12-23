@@ -2,7 +2,7 @@
 
 loaderlens scan <file> [--json] [--sarif out.sarif] [--profiles T1,T2,...] [--budget STEPS]
 
-Exit codes (PLAN Task 8), checked in this order: 3 no profile applies; 1 any SINK or
+Exit codes, checked in this order: 3 no profile applies; 1 any SINK or
 UNKNOWN_CALLABLE effect; 2 any UNANALYZABLE outcome, or the file cannot be read or the scan failed;
 else 0."""
 
@@ -58,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument(
         "--ablation",
         action="store_true",
-        help="one generic c_pickle profile, no fallback/per-loader raises (Task 9 baseline)",
+        help="one generic c_pickle profile, no fallback/per-loader raises (benchmark baseline)",
     )
     args = parser.parse_args(argv)
     if args.command is None:

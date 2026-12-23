@@ -1,4 +1,4 @@
-"""The single-file HTML report (PLAN Task 11 UI, wired in Task 10): report.to_html embeds the
+"""The single-file HTML report: report.to_html embeds the
 verdict (and optional bench) JSON into the built template, escaping "<", ">" and "&" so attacker
 strings cannot break out of the <script> block or confuse the HTML tokenizer. The report loads
 nothing from the network."""

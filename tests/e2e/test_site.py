@@ -1,4 +1,4 @@
-"""End-to-end tests for the Pyodide demo site (PLAN Task 11, Step 3).
+"""End-to-end tests for the Pyodide demo site.
 
 Deselected by default (marker ``e2e``); run with ``pytest -m e2e`` after building the site:
 

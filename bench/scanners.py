@@ -1,4 +1,4 @@
-"""Subprocess wrappers for the two scanners without a usable CLI (PLAN Task 9, B4).
+"""Subprocess wrappers for the two scanners without a usable CLI.
 
 Run under bench/.venv by run_bench.py: `python scanners.py <tool> <file>` prints one of
 `detected`, `clean`, or `error` (crash or parse failure). modelaudit-picklescan has no CLI;

@@ -30,16 +30,15 @@ htmlcov/
 *.tgz
 *.tar.gz
 *.zip
-bench/*_PRIVATE.md
 
-# Week4 UI (build-time only; runtime package stays stdlib)
+# UI (build-time only; runtime package stays stdlib)
 ui/node_modules/
 ui/dist/
 
 # Generated HTML reports (regenerable via loaderlens scan --html)
 reports/
 
-# Week4 site build output (regenerable via scripts/build_site.py)
+# Site build output (regenerable via scripts/build_site.py)
 site/dist/
 site/_wheel/
 ui/dist-live/
@@ -50,6 +49,4 @@ docs/screenshots/
 # Local working files
 bench/*_PRIVATE*
 tests/private/
-
-# Local working notes
 .superpowers/

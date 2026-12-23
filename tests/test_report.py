@@ -1,4 +1,4 @@
-"""report.py (PLAN Task 8): text, JSON and SARIF 2.1.0 renderings of a VerdictVector."""
+"""report.py: text, JSON and SARIF 2.1.0 renderings of a VerdictVector."""
 
 import hashlib
 import json

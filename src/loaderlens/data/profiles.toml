@@ -1,4 +1,4 @@
-# Loader profiles (PLAN Task 5): one per docs/LOADER_MATRIX.md row x version x mode.
+# Loader profiles: one per docs/LOADER_MATRIX.md row x version x mode.
 # Read as data with tomllib by loaderlens/profiles.py; nothing here is imported or resolved.
 # Every field of a profile has its citation in that profile's `sources` table (a URL at a tag,
 # with #L lines). tests/test_profiles.py fails on a field without one.

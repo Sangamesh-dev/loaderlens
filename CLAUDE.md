@@ -10,7 +10,7 @@ Rule-based scanners (PickleScan, ModelScan, fickling) miss payloads because they
 2. **Loader-faithful exception and fallback handling**: what the real loader does when a stream is malformed, such as retrying with a second unpickler, falling through to another format, or swallowing the error.
 3. **Callable classification and sink reachability** instead of denylists.
 
-Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `verdict.py` → `report.py`, with `cli.py` on top. Built: `decoder.py` (+ `literals.py`, per-flavour INT/LONG/FLOAT), `containers.py` (torch zip), `vm.py`, `resolver.py` (+ the cited seed table `data/sinks.toml`), the verdict model in `verdict.py`, and `profiles.py` + `weights_only.py` (+ the cited `data/profiles.toml`: T1, T2, T8 × 2, P1, with `evaluate()`), and (branch `feat/week3-scan`, not merged) `scan.py`, `report.py` (text/JSON/SARIF 2.1.0) and `cli.py` (`loaderlens scan`). Week 5 (branch `feat/week5-intel`, not merged) adds `evidence.py` and `recommend.py` (+ the cited `data/recommendations.toml`): descriptive fields only, never an input to a verdict. `budget.py` (branch `fix/scan-budget`): the scan's work budget; any new loop whose length a file controls must pay into it, and running out is `UNANALYZABLE`, never clean. `tests/test_golden.py` pins the full verdict vectors.
+Module map: `containers.py` → `decoder.py` → `vm.py` → `resolver.py` → `verdict.py` → `report.py`, with `cli.py` on top. Built: `decoder.py` (+ `literals.py`, per-flavour INT/LONG/FLOAT), `containers.py` (torch zip), `vm.py`, `resolver.py` (+ the cited seed table `data/sinks.toml`), the verdict model in `verdict.py`, `profiles.py` + `weights_only.py` (+ the cited `data/profiles.toml`: T1, T2, T8 × 2, P1, with `evaluate()`), `scan.py`, `report.py` (text/JSON/SARIF 2.1.0/HTML) and `cli.py` (`loaderlens scan`). `evidence.py` and `recommend.py` (+ the cited `data/recommendations.toml`) are descriptive fields only, never an input to a verdict. `budget.py`: the scan's work budget; any new loop whose length a file controls must pay into it, and running out is `UNANALYZABLE`, never clean. `tests/test_golden.py` pins the full verdict vectors.
 
 ## Hard rules (MUST hold in every session)
 
@@ -82,6 +82,5 @@ python -m venv .venv
 - `docs/LOADER_MATRIX.md`: per-loader paths, unpickler classes, restrictions and fallbacks, with citations
 - `docs/COMPETITORS.md`: prior tools and positioning
 - `docs/SCOPE.md`: MVP vertical slice and non-goals
-- `docs/PLAN.md`: ordered build plan
 - `docs/ARCHITECTURE.md`: system architecture (components, pipeline, data model, trust boundaries), BUILT vs PLANNED
 - `docs/adr/`: architecture decision records 0001–0006

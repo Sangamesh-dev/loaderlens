@@ -1,4 +1,4 @@
-"""scan.py (PLAN Task 6): path -> container inventory -> profile fan-out -> VerdictVector."""
+"""scan.py: path -> container inventory -> profile fan-out -> VerdictVector."""
 
 from pathlib import Path
 

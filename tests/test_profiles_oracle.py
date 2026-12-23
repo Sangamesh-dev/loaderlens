@@ -1,4 +1,4 @@
-"""Oracle for the loader profiles (PLAN Task 5, B3): evaluate() against this venv's real loader.
+"""Oracle for the loader profiles: evaluate() against this venv's real loader.
 
 - weights_only=True: real torch.load on bytes built here. The real weights-only unpickler resolves
   only its own allowlist; the canaries' builtins.open is refused before it resolves.

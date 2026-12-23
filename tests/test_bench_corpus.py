@@ -1,4 +1,4 @@
-"""The benchmark corpus generator's external category (PLAN Task 9, step 2): samples that rebuild
+"""The benchmark corpus generator's external category: samples that rebuild
 publicly disclosed bypass classes, each carrying a source-URL citation. Runs in .venv (no torch
 needed: the external and canary samples are built from raw bytes, benign marker only)."""
 

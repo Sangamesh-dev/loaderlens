@@ -1,4 +1,4 @@
-"""Loader profiles (PLAN Task 5): the cited profile data, and evaluate() per profile.
+"""Loader profiles: the cited profile data, and evaluate() per profile.
 
 Every input is built here, opcode by opcode, and only decoded: nothing is loaded. The weights-only
 expectations (messages included) are the ones tests/test_profiles_oracle.py checks against real
@@ -433,7 +433,7 @@ def test_p1_plain_pickle_completes() -> None:
     assert run(P1, raw(clean_state_dict()))[:2] == (NONE, DONE)
 
 
-# --- B4: the headline vector ------------------------------------------------------------------
+# --- the headline vector ------------------------------------------------------------------
 
 
 def test_stack_global_canary_vector(tmp_path: Path) -> None:

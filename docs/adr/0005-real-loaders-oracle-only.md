@@ -1,6 +1,6 @@
 # ADR 0005: Real loaders run only in oracle tests, in separate venvs
 
-- **Status:** Accepted (separate venvs PLANNED, week 2)
+- **Status:** Accepted (separate venvs BUILT 2026-12-21)
 - **Date:** 2026-12-12
 
 ## Context

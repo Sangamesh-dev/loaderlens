@@ -1,6 +1,7 @@
-"""Golden verdict vectors: what the engine said at master e98702e, before week 5 added
-descriptive fields. tests/test_golden.py compares only the fields that existed then, so new
-fields may appear but no verdict, effect, outcome, severity, note, finding or exit code may move.
+"""Golden verdict vectors: what the engine said at master e98702e, before the
+descriptive fields were added. tests/test_golden.py compares only the fields that existed then, so
+new fields may appear but no verdict, effect, outcome, severity, note, finding or exit code may
+move.
 
 Re-record (only for a deliberate verdict change): python tests/golden.py
 Run it in .venv, .venv-oracle-215 and .venv-oracle-251; each writes its own section."""
@@ -27,7 +28,7 @@ FINDING = ("module", "name", "cls", "via", "pos", "member", "pass_no", "source")
 
 
 def project(path: Path, *, ablation: bool = False) -> dict[str, Any]:
-    """The vector's pre-week-5 fields, with the file's own path removed from every string."""
+    """The vector's original fields, with the file's own path removed from every string."""
     v = scan_path(path, ablation=ablation)
     doc = json.loads(to_json(v))
     out = {

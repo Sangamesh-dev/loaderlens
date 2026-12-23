@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dev/CI build for the Pyodide demo site (PLAN Task 11). Builds the loaderlens wheel and the ui/
+"""Dev/CI build for the Pyodide demo site. Builds the loaderlens wheel and the ui/
 live bundle, generates the sample files, and assembles everything under site/dist/ (served
 same-origin). Never called at runtime; the runtime package stays stdlib-only."""
 

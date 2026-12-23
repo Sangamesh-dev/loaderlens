@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-12
 - **Amended:** 2026-12-21. The single verdict enum became two axes, `(effect, outcome)`; see "Amendment log" below.
-- **Supersedes:** the verdict values `clean/suspicious/malicious/blocked/not_applicable/inconclusive` used in the first drafts of SCOPE.md, PLAN.md and CLAUDE.md.
+- **Supersedes:** the verdict values `clean/suspicious/malicious/blocked/not_applicable/inconclusive` used in the first drafts of SCOPE.md and CLAUDE.md.
 
 ## Context
 

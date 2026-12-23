@@ -1,4 +1,4 @@
-"""Differential oracle for the VM (PLAN Task 3): the VM's effects, find_class lookups and stop
+"""Differential oracle for the VM: the VM's effects, find_class lookups and stop
 against what pickle._Unpickler and C _pickle.Unpickler really do, per flavour.
 
 Safety: find_class NEVER returns a real object. It returns a Recorder stub: a fresh class that
