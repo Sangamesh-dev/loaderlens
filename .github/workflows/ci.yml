@@ -10,26 +10,38 @@ permissions:
   contents: read
 
 jobs:
+  # The same gates, in the same order, as the local gate script, minus the oracle suite: it runs
+  # real loaders from two torch versions (2.15.0 and 2.5.1), each in its own environment, and runs
+  # locally only. "pytest -q" deselects it (addopts in pyproject.toml).
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: python -m pip install -e ".[dev]"
+      # Beyond the dev extras: build and hatchling build the wheel, jsonschema checks the SARIF
+      # output, playwright drives e2e. Without them those tests skip instead of running.
+      - run: python -m pip install -e ".[dev]" build hatchling jsonschema playwright==1.66.1
       - run: npm ci
         working-directory: ui
-      # The report tests read the built template, so the bundle comes first.
+      # The tests read the built report template and site, so both builds come first.
       - run: python scripts/build_ui.py
-      - run: python -m ruff check .
-      - run: python -m mypy src
+      - run: python scripts/build_site.py
       - run: python -m pytest -q
-      - run: python -m pytest -q -m oracle  # stdlib pickle only; the torch oracles skip here
+      - run: python -m ruff check .
+      - run: python -m ruff format --check src tests bench scripts
+      - run: python -m mypy src
       - run: npx tsc --noEmit
         working-directory: ui
       - run: npm test
         working-directory: ui
+      # Python Playwright, not npx: the browser must match the installed Python package.
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q -m e2e tests/e2e
+      - name: The build must not change tracked files
+        run: git diff --exit-code

@@ -73,7 +73,7 @@ def _corrupt(p: Path, how: str) -> None:
     with zipfile.ZipFile(p) as z:
         info = z.getinfo("archive/data.pkl")
     if how == "encrypted":  # set flag bit 0 in the central directory entry
-        cd = raw.index(b"PK\x01\x02" + raw[info.header_offset + 4 : info.header_offset + 6])
+        cd = raw.index(b"PK\x01\x02")  # data.pkl is the first entry
         raw[cd + 8] |= 0x01
     else:  # overwrite the deflate stream
         start = info.header_offset + 30 + len(info.filename)

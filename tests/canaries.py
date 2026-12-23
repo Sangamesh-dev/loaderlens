@@ -60,10 +60,11 @@ def torch_zip(
     """Write a zip laid out like a torch.save checkpoint, using stdlib zipfile only."""
     path = tmp / name
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_STORED) as z:
-        z.writestr(f"{prefix}/data.pkl", data_pkl)
-        z.writestr(f"{prefix}/version", b"3\n")
-        for member, data in (extra or {}).items():
-            z.writestr(member, data)
+        # ZipInfo has a fixed date. The current time can put a newline byte in the header, and then
+        # the raw file starts with a complete PERSID opcode, so P1 applies too.
+        members = {f"{prefix}/data.pkl": data_pkl, f"{prefix}/version": b"3\n", **(extra or {})}
+        for member, data in members.items():
+            z.writestr(zipfile.ZipInfo(member), data)
     return path
 
 
